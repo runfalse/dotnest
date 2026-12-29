@@ -1,0 +1,8 @@
+dist/
+node_modules/
+*.zip
+*.pem
+*.crx
+minimal-new-tab-*.json
+Thumbs.db
+.DS_Store
