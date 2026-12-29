@@ -28,7 +28,12 @@ async function initialize() {
     const board = next.pages.flatMap((pg) => pg.boards).find((b) => b.id === $("target").value);
     if (!board) return toast("Доска изменилась. Откройте окно заново.");
     if (board.links.some((x) => x.url === url)) return toast("Сайт уже есть на этой доске");
-    board.links.push({ name, url });
+    const link = { name, url };
+    try {
+      const fav = new URL(tab.favIconUrl);
+      if (fav.origin === new URL(url).origin && validIconPath(fav.pathname)) link.iconPath = fav.pathname;
+    } catch {}
+    board.links.push(link);
     if (writeLocal({ [SETTINGS]: JSON.stringify(next) })) {
       $("form").hidden = true;
       toast("Ссылка сохранена");

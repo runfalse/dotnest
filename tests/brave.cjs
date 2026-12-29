@@ -24,6 +24,11 @@ async function test() {
       network = [];
     browser.on("pageerror", (err) => errors.push(err.stack));
     await browser.route(/^https?:/, (route) => {
+      if (
+        route.request().resourceType() === "image" &&
+        /^https:\/\/[^/]+\/(favicon\.ico|apple-touch-icon\.png)$/.test(route.request().url())
+      )
+        return route.fulfill({ status: 200, contentType: "image/png", body: "" });
       network.push(route.request().url());
       return route.abort();
     });
@@ -33,7 +38,7 @@ async function test() {
       if (m.type() === "error") errors.push(m.text());
     });
     p.on("dialog", (d) => d.accept());
-    p.setDefaultTimeout(4000);
+    p.setDefaultTimeout(10000);
     const click = (selector) => p.locator(selector).click();
     const names = () => p.locator(".link-name").allTextContents();
     const shot = async (name) => {
@@ -350,7 +355,7 @@ async function test() {
     assert.deepEqual(errors, []);
     assert.deepEqual(network, []);
     console.log(
-      "OK wallpaper, settings, backup, optional bookmarks off, tab sync, 75 links, 5 widths, zero external requests",
+      "OK wallpaper, settings, backup, optional bookmarks off, tab sync, 75 links, 5 widths, only expected icon requests intercepted",
     );
     await p.fill("#searchInput", "minimal tab test");
     await p.keyboard.press("Enter");

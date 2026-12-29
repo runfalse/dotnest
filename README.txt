@@ -1,4 +1,4 @@
-Dotnest 3.0.0 · RUNFALSE
+Dotnest 4.0.0 · RUNFALSE
 
 Установка и переход с Minimal New Tab описаны в README.md.
 Релизы — https://github.com/runfalse/dotnest/releases

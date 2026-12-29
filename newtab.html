@@ -6,6 +6,7 @@
     <title>Dotnest · Новая вкладка</title>
     <link rel="icon" href="icons/dotnest.svg" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="dotnest.css" />
   </head>
   <body>
     <div class="landscape" aria-hidden="true">
@@ -32,6 +33,14 @@
       <div class="spacer"></div>
       <button
         class="tool"
+        id="commandBtn"
+        data-icon="find"
+        title="Поиск и команды (Ctrl + Shift + K)"
+        aria-label="Поиск по Dotnest"
+      ></button>
+      <button class="tool" id="focusBtn" data-icon="focus" title="Фокус (F)" aria-label="Фокус"></button>
+      <button
+        class="tool"
         id="privacyBtn"
         title="Режим приватности (Shift+D)"
         aria-label="Режим приватности"
@@ -55,6 +64,9 @@
           data-icon="menu"
         ></button>
         <div class="floating right" id="menu" hidden>
+          <button id="commandMenu" data-icon="find">Поиск и команды</button>
+          <button id="widgetMenu" data-icon="widgets">Виджеты</button
+          ><button id="layoutMenu" data-icon="move">Расположение</button>
           <button id="importMenu" data-icon="download">Импорт закладок</button
           ><button id="recentBtn" data-icon="archive">Недавно удалённые</button
           ><button id="privateMenu" data-icon="hide">Режим приватности</button
@@ -71,6 +83,11 @@
         </div>
         <button class="close-btn" aria-label="Закрыть" id="closeNotes">×</button>
       </div>
+      <div id="noteBar">
+        <select aria-label="Выбрать заметку" id="noteSelect"></select
+        ><button class="tool" id="newNote" title="Новая заметка" data-icon="add"></button
+        ><button class="tool" id="deleteNote" title="Удалить заметку" data-icon="trash"></button>
+      </div>
       <textarea
         id="notesArea"
         aria-label="Текст заметки"
@@ -80,10 +97,12 @@
     </aside>
     <main class="page">
       <section class="center">
-        <div class="date" id="date"></div>
-        <div class="clock" id="clock">00:00</div>
-        <div class="greeting" id="greeting">Добрый вечер</div>
-        <div class="search-wrap">
+        <div id="timeBlock">
+          <div class="date" id="date"></div>
+          <div class="clock" id="clock">00:00</div>
+          <div class="greeting" id="greeting">Добрый вечер</div>
+        </div>
+        <div class="search-wrap" id="searchBlock">
           <form class="search" id="searchForm">
             <svg class="search-icon" viewBox="0 0 24 24">
               <path d="m21 21-4.4-4.4" />
@@ -105,7 +124,7 @@
         </div>
       </section>
 
-      <section class="shortcuts">
+      <section class="shortcuts" id="shortcuts">
         <div class="section-head">
           <div class="anchor" id="boardAnchor">
             <button class="quiet" id="boardBtn" data-icon="grid" aria-expanded="false">
@@ -115,6 +134,13 @@
           </div>
           <span id="bookmarkCount"></span>
           <div class="section-actions">
+            <button
+              id="boardActions"
+              class="tool"
+              title="Действия с доской"
+              aria-label="Действия с доской"
+              data-icon="more"
+            ></button>
             <button class="add-btn" id="bulkEditBtn" hidden>Список</button
             ><button class="add-btn" id="editLinksBtn">Изменить</button
             ><button class="add-btn" id="addLinkBtn" data-icon="add">Добавить</button>
@@ -124,8 +150,11 @@
           <button id="firstLink" data-icon="add">Добавить сайт</button>
           <button id="firstImport" data-icon="download">Импортировать</button>
         </div>
+        <div id="selection" hidden></div>
+        <div id="targets" hidden></div>
         <div class="links" id="links"></div>
       </section>
+      <section id="widgetDeck" hidden></section>
       <button id="unhide" data-icon="eye" hidden>Показать мои данные</button>
       <footer>
         <div class="scene-tools">
@@ -139,7 +168,8 @@
             data-icon="shuffle"
           ></button>
         </div>
-        <button id="keysBtn" class="quiet" data-icon="keys">Сочетания клавиш</button>
+        <button id="widgetBtn" class="quiet" data-icon="widgets">Виджеты</button
+        ><button id="keysBtn" class="quiet" data-icon="keys">Сочетания клавиш</button>
       </footer>
     </main>
     <aside id="settings" class="settings" inert>
@@ -148,6 +178,14 @@
         <button class="close-btn" aria-label="Закрыть" id="closeSettings">×</button>
       </div>
       <div class="settings-content">
+        <nav id="panelTabs">
+          <button data-panel="general">Основные</button><button data-panel="design">Оформление</button
+          ><button data-panel="widgetsView">Виджеты</button>
+        </nav>
+        <section id="widgetsView" hidden>
+          <div id="widgetOptions"></div>
+          <button id="editLayout" class="secondary-btn full" data-icon="move">Расположить на экране</button>
+        </section>
         <section id="general" hidden>
           <button class="setting-action" id="exportBtn">
             <i data-icon="download"></i
@@ -202,7 +240,7 @@
 
           <div id="about">
             <img src="icons/dotnest.svg" width="40" height="40" alt="" />
-            <div><strong>Dotnest</strong><small>Версия 3.0.0 · RUNFALSE</small></div>
+            <div><strong>Dotnest</strong><small>Версия 4.0.0 · RUNFALSE</small></div>
             <a href="https://github.com/runfalse/dotnest" target="_blank" rel="noopener noreferrer"
               >GitHub ↗</a
             >
@@ -210,6 +248,43 @@
           <p class="hint">Данные хранятся в вашем профиле браузера. Файл резервной копии не зашифрован.</p>
         </section>
         <section id="design" hidden>
+          <div class="setting-section">
+            <div class="button-row">
+              <button id="layoutBtn" class="secondary-btn" data-icon="move">Расположение</button
+              ><button id="presetsBtn" class="secondary-btn" data-icon="palette">Мои стили</button>
+            </div>
+            <label class="setting-inline"
+              >Вид карточек<select id="cards">
+                <option value="rows">Строки</option>
+                <option value="squares">Плитки</option>
+                <option value="circles">Круги</option>
+                <option value="icons">Иконки</option>
+              </select></label
+            >
+            <label class="setting-inline"
+              >Шрифт интерфейса<select id="typeface">
+                <option value="system">Системный</option>
+                <option value="rounded">Мягкий</option>
+                <option value="serif">С засечками</option>
+                <option value="mono">Моноширинный</option>
+              </select></label
+            >
+            <label class="switch-row">Матовое стекло<input id="frosted" type="checkbox" /></label>
+            <label class="switch-row">Параллакс фона<input id="parallax" type="checkbox" /></label>
+            <label class="switch-row"
+              >Пожелание по дням недели<input id="dayGreeting" type="checkbox"
+            /></label>
+            <label class="setting-inline"
+              >Автофокус<select id="idle">
+                <option value="0">Выключен</option>
+                <option value="1">1 мин</option>
+                <option value="3">3 мин</option>
+                <option value="5">5 мин</option>
+                <option value="10">10 мин</option>
+                <option value="15">15 мин</option>
+              </select></label
+            >
+          </div>
           <section class="setting-section">
             <div class="section-label"><span>Тема</span></div>
             <div class="theme-grid" id="themeGrid">
@@ -249,6 +324,9 @@
           <section class="setting-section">
             <div class="section-label"><span>Фон</span></div>
 
+            <label class="switch-row"
+              >Отдельный фон этой страницы<input id="ownScene" type="checkbox"
+            /></label>
             <div id="sceneOptions" class="scene-options"></div>
             <div class="button-row">
               <button class="secondary-btn" data-icon="upload" id="uploadBtn">Фото или видео</button>
@@ -361,7 +439,14 @@
               ><span>Показывать быстрый доступ</span><input id="shortcutsToggle" type="checkbox" checked
             /></label>
             <label class="switch-row"
-              ><span>Использовать иконки из браузера</span><input id="faviconsToggle" type="checkbox"
+              ><span>Загружать иконки с сайтов</span><input id="siteIconsToggle" type="checkbox"
+            /></label>
+            <p class="hint">
+              Для значков Dotnest запрашивает /favicon.ico на самих сайтах по HTTPS. Можно выбрать свою
+              картинку при редактировании.
+            </p>
+            <label class="switch-row"
+              >Иконки из кэша браузера как запасной вариант<input id="faviconsToggle" type="checkbox"
             /></label>
             <p class="hint">
               В режиме редактирования тяните сайты за точки слева. Когда фокус на странице, «/» открывает
@@ -451,6 +536,17 @@
         <label class="field"
           ><span>Адрес</span><input id="linkUrl" placeholder="https://youtube.com"
         /></label>
+        <div class="button-row icon-upload">
+          <img id="iconPreview" alt="" hidden /><button class="secondary-btn" id="chooseIcon">
+            Своя иконка</button
+          ><button class="secondary-btn" id="clearIcon">Авто</button
+          ><input
+            type="file"
+            id="iconFile"
+            accept="image/png,image/webp,image/jpeg,image/x-icon,image/vnd.microsoft.icon"
+            hidden
+          />
+        </div>
         <div class="modal-actions">
           <button class="secondary-btn danger" id="deleteLink" hidden>Удалить</button
           ><button class="secondary-btn" id="cancelLink">Отмена</button
@@ -482,10 +578,65 @@
       </div>
     </div>
 
+    <div id="context" class="floating" hidden></div>
+    <dialog id="commands" class="sheet">
+      <div class="command-head">
+        <i data-icon="find"></i
+        ><input
+          id="commandInput"
+          maxlength="160"
+          placeholder="Сайт, доска, страница или команда"
+          aria-label="Поиск по Dotnest"
+          autocomplete="off"
+        /><button data-icon="close" class="tool dismiss" aria-label="Закрыть"></button>
+      </div>
+      <div id="results"></div>
+    </dialog>
+    <dialog id="moveDialog" class="sheet">
+      <div class="modal-head">
+        Переместить в доску<button class="tool dismiss" data-icon="close" aria-label="Закрыть"></button>
+      </div>
+      <div id="destinations"></div>
+    </dialog>
+    <dialog id="presets" class="sheet">
+      <div class="modal-head">
+        Мои стили<button class="tool dismiss" data-icon="close" aria-label="Закрыть"></button>
+      </div>
+      <p class="hint">
+        Сохраняются только оформление и расположение. В стиле нет ссылок, заметок, имени и загруженных файлов.
+      </p>
+      <form id="presetForm">
+        <input maxlength="40" id="presetName" placeholder="Название стиля" required /><button
+          class="primary-btn"
+        >
+          Сохранить
+        </button>
+      </form>
+      <div id="presetList"></div>
+      <button class="secondary-btn full" id="loadStyle">Импортировать стиль</button
+      ><input type="file" id="styleFile" accept=".json" hidden />
+    </dialog>
+    <div id="layoutTools" hidden>
+      <span>Перетаскивайте блоки</span><button class="secondary-btn" id="layoutReset">Сбросить</button
+      ><button class="secondary-btn" id="layoutCancel">Отмена</button
+      ><button class="primary-btn" id="layoutDone">Готово</button>
+    </div>
+    <button
+      class="tool"
+      id="focusExit"
+      hidden
+      title="Выйти из фокуса (Esc)"
+      aria-label="Закрыть фокус"
+      data-icon="close"
+    ></button>
     <script src="data.js"></script>
     <script src="symbols.js"></script>
     <script src="backdrop.js"></script>
     <script src="library.js"></script>
+    <script src="actions.js"></script>
+    <script src="scenes.js"></script>
+    <script src="workspace.js"></script>
+    <script src="widgets.js"></script>
     <script src="newtab.js"></script>
   </body>
 </html>

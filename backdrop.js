@@ -156,11 +156,12 @@ function tick(time = 0) {
     w = width,
     h = height;
   if (playing) frame = requestAnimationFrame(tick);
-  if (time && last && time - last < 41) return;
+  if (time && last && time - last < (mode === "plain" ? 80 : 41)) return;
   if (last && time) elapsed += (Math.min(100, time - last) * state.speed) / 100000;
   last = time;
   const t = elapsed;
   ctx.clearRect(0, 0, w, h);
+  if (drawWeatherScene(ctx, w, h, t)) return;
   if (mode === "silk") {
     for (let i = 0; i < 64; i++) {
       const f = i / 64;
@@ -215,16 +216,19 @@ function motionEnabled() {
 function refreshScene() {
   cancelAnimationFrame(frame);
   last = 0;
-  const custom = !state.privacy && state.useMedia && (state.media || state.bg);
-  $("returnBgBtn").hidden = !!custom || !(state.media || state.bg);
+  $("ownScene").checked = !!currentPage(state).scene;
+  const custom = !state.privacy && sceneSettings().useMedia && (sceneSettings().media || sceneSettings().bg);
+  $("returnBgBtn").hidden = !!custom || !(sceneSettings().media || sceneSettings().bg);
   $("motionHint").hidden = !motion.matches;
   $("densityRange").closest("label").hidden = !!custom;
-  $("speedRange").closest("label").hidden = !!custom && !/\.(webm|mp4)$/i.test(state.mediaName);
-  mode = custom ? "custom" : state.scene;
+  $("speedRange").closest("label").hidden = !!custom && !/\.(webm|mp4)$/i.test(sceneSettings().mediaName);
+  mode = custom ? "custom" : sceneSettings().scene;
   const moving = motionEnabled();
   playing = !!(!custom && moving && (mode === "lake" || mode === "silk" || state.density));
   const key = [mode, state.theme, innerWidth, innerHeight].join();
   if (stillKey !== key) {
+    if (stillKey && !motion.matches && state.animateBg)
+      $("background").animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 420 });
     stillKey = key;
     if (!custom) paintScene();
     for (const id of ["sky", "effects", "horizon", "ripples"]) {
@@ -236,14 +240,15 @@ function refreshScene() {
   syncMedia(custom, moving);
   $("sceneName").textContent = custom ? "Свой фон" : SCENES[mode];
   $("mediaHint").textContent =
-    state.mediaName || "PNG, JPG, GIF, WebP, AVIF, MP4 или WebM до 80 МБ. Видео воспроизводится без звука.";
+    sceneSettings().mediaName ||
+    "PNG, JPG, GIF, WebP, AVIF, MP4 или WebM до 80 МБ. Видео воспроизводится без звука.";
   $("playBtn").innerHTML = icon(state.animateBg ? "pause" : "play");
   $("playBtn").title = state.animateBg ? "Приостановить фон" : "Включить анимацию";
   $("playBtn").setAttribute("aria-label", $("playBtn").title);
   $("playBtn").disabled = motion.matches;
   $("animToggle").disabled = motion.matches;
   $("animToggle").checked = state.animateBg && !motion.matches;
-  $("playBtn").hidden = !!custom && !/\.(webm|mp4|gif|webp|avif)$/i.test(state.mediaName);
+  $("playBtn").hidden = !!custom && !/\.(webm|mp4|gif|webp|avif)$/i.test(sceneSettings().mediaName);
   $("background").style.filter = "blur(" + state.blur + "px)";
   $("background").style.setProperty("--bleed", -state.blur * 2 + "px");
   for (const key of ["speed", "density"]) {
@@ -276,6 +281,22 @@ function mediaStore(method, id, value) {
   );
 }
 const clearMedia = () => mediaStore("clear");
+// Release page wallpapers only after committing deletion of the last reference, including trash.
+let savedWallpapers = new Set();
+function rememberWallpapers() {
+  savedWallpapers = new Set(
+    [...state.pages, ...state.trash.filter((t) => t.type === "page").map((t) => t.value)]
+      .map((pg) => pg.media)
+      .filter(Boolean),
+  );
+}
+function pruneWallpapers() {
+  const previous = savedWallpapers;
+  rememberWallpapers();
+  for (const id of previous)
+    if (!savedWallpapers.has(id) && state.media !== id)
+      mediaStore("delete", id).catch(() => toast("Не удалось удалить старый фон"));
+}
 let mediaKey = "",
   url = "",
   poster = "",
@@ -313,8 +334,8 @@ async function syncMedia(key, show) {
   $("photo").removeAttribute("src");
   controlMedia(false);
   if (!key) return;
-  if (state.bg && !state.media) {
-    poster = state.bg;
+  if (sceneSettings().bg && !sceneSettings().media) {
+    poster = sceneSettings().bg;
     controlMedia(false);
     return;
   }
@@ -332,6 +353,7 @@ async function syncMedia(key, show) {
   }
 }
 async function uploadMedia(file) {
+  const target = sceneSettings();
   if (!file) return;
   if (
     file.size > 80 * 1024 * 1024 ||
@@ -366,11 +388,15 @@ async function uploadMedia(file) {
     const poster = canvas.toDataURL("image/webp", 0.87);
     const id = crypto.randomUUID();
     await mediaStore("put", id, { file, poster });
-    const old = state.media;
-    state.media = id;
-    state.useMedia = true;
-    state.mediaName = file.name.slice(0, 120);
-    state.bg = "";
+    if (target !== sceneSettings()) {
+      await mediaStore("delete", id);
+      return toast("Страница изменилась. Выберите файл ещё раз");
+    }
+    const old = target.media;
+    sceneSettings().media = id;
+    sceneSettings().useMedia = true;
+    sceneSettings().mediaName = file.name.slice(0, 120);
+    sceneSettings().bg = "";
     if (save()) {
       refreshScene();
       if (old) await mediaStore("delete", old);
@@ -383,8 +409,8 @@ async function uploadMedia(file) {
   }
 }
 function selectScene(key) {
-  state.scene = key;
-  state.useMedia = false;
+  sceneSettings().scene = key;
+  sceneSettings().useMedia = false;
   if (save()) refreshScene();
 }
 function initScene() {
@@ -408,13 +434,14 @@ function initScene() {
     e.target.value = "";
   };
   $("returnBgBtn").onclick = () => {
-    state.useMedia = true;
+    sceneSettings().useMedia = true;
     if (save()) refreshScene();
   };
   $("resetBgBtn").onclick = () => {
-    const old = state.media;
-    if ((old || state.bg) && !confirm("Удалить загруженный фон и вернуть минималистичную сцену?")) return;
-    Object.assign(state, { scene: "plain", media: "", mediaName: "", bg: "", useMedia: true });
+    const old = sceneSettings().media;
+    if ((old || sceneSettings().bg) && !confirm("Удалить загруженный фон и вернуть минималистичную сцену?"))
+      return;
+    Object.assign(sceneSettings(), { scene: "plain", media: "", mediaName: "", bg: "", useMedia: true });
     if (save()) {
       refreshScene();
       if (old) mediaStore("delete", old).catch(() => toast("Не удалось очистить файл"));
@@ -427,7 +454,7 @@ function initScene() {
   };
   $("shuffleBtn").onclick = () => {
     const scenes = Object.keys(SCENES);
-    selectScene(scenes[(scenes.indexOf(state.scene) + 1) % scenes.length]);
+    selectScene(scenes[(scenes.indexOf(sceneSettings().scene) + 1) % scenes.length]);
   };
   window.addEventListener("resize", refreshScene);
   motion.addEventListener("change", refreshScene);

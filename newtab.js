@@ -3,7 +3,10 @@ let state = load();
 const $ = (id) => document.getElementById(id);
 function save() {
   state.trash = state.trash.filter((t) => Date.now() - t.time < RETENTION);
-  if (writeLocal({ [SETTINGS]: JSON.stringify(state) })) return true;
+  if (writeLocal({ [SETTINGS]: JSON.stringify(state) })) {
+    pruneWallpapers();
+    return true;
+  }
   state = load();
   render();
   return false;
@@ -44,6 +47,7 @@ function normalizeColor(value, fallback = "#ffffff") {
 }
 
 function applyTheme() {
+  applyWorkspace();
   document.body.classList.remove(...THEMES);
   if (state.theme !== "minimal") document.body.classList.add(state.theme);
   document.documentElement.style.setProperty("--dim", state.dim / 100);
@@ -81,7 +85,7 @@ function applyTheme() {
     .querySelectorAll("#columnsRow .pill")
     .forEach((b) => b.classList.toggle("active", +b.dataset.columns === state.columns));
   refreshScene();
-  $("clock").hidden = !state.showClock;
+  $("clock").hidden = !focusing && !state.showClock;
   document.querySelector(".search-wrap").hidden = !state.showSearch;
   document.body.dataset.clock = state.clockFace;
   document.body.classList.toggle("compact", state.compact);
@@ -101,12 +105,14 @@ function applyTheme() {
   $("gridIntensityValue").textContent = state.gridOpacity + "%";
   $("userNameInput").value = state.userName || "";
   document
-    .querySelectorAll(".theme-card")
+    .querySelectorAll("[data-theme]")
     .forEach((x) => x.classList.toggle("active", x.dataset.theme === state.theme));
 }
 
 let renderVersion = 0;
 function renderLinks(quiet = false) {
+  stopSelecting();
+  renderTargets();
   const grid = $("links");
   grid.classList.toggle("no-anim", quiet);
   document.querySelector(".shortcuts").hidden = !state.shortcuts || state.privacy;
@@ -114,6 +120,7 @@ function renderLinks(quiet = false) {
   if ((!state.shortcuts || !state.links.length) && reorderMode) return setReorderMode(false);
   const version = ++renderVersion;
   const items = state.links.map((x, index) => ({ ...x, index }));
+  if (!reorderMode) items.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
   const draw = () => {
     if (version !== renderVersion) return;
     const empty = !items.length;
@@ -122,7 +129,7 @@ function renderLinks(quiet = false) {
     $("addLinkBtn").hidden = empty;
     document.querySelector(".section-head").hidden =
       empty && currentPage(state).boards.length === 1 && currentBoard(state).name === "Быстрый доступ";
-    $("editLinksBtn").hidden = !state.links.length;
+    $("boardActions").hidden = $("editLinksBtn").hidden = !state.links.length;
     $("bookmarkCount").textContent = empty ? "" : pluralSites(items.length);
     grid.replaceChildren();
     for (const [i, x] of items.entries()) {
@@ -141,6 +148,7 @@ function renderLinks(quiet = false) {
 
       const a = card.querySelector("a");
       a.href = x.url;
+      a.setAttribute("aria-label", x.name || h);
       a.title = x.name + " · " + x.url;
       if (state.openInNewTab) {
         a.target = "_blank";
@@ -151,15 +159,11 @@ function renderLinks(quiet = false) {
         "--hue",
         Array.from(h).reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0),
       );
-      if (state.favicons && globalThis.chrome?.runtime?.getURL) {
-        const src = new URL(chrome.runtime.getURL("/_favicon/"));
-        src.searchParams.set("pageUrl", x.url);
-        src.searchParams.set("size", "32");
-        const img = new Image();
-        img.alt = "";
-        img.className = "favicon-img";
-        img.onload = () => icon.replaceChildren(img);
-        img.src = src.href;
+      loadIcon(icon, x);
+      if (custom) {
+        card.oncontextmenu = (e) => siteMenu(e, x.index);
+        if (x.pinned)
+          card.insertAdjacentHTML("beforeend", '<span class="pinned" title="Закреплено">★</span>');
       }
       card.querySelector(".link-edit")?.addEventListener("click", () => openLinkModal(x.index));
       grid.append(card);
@@ -198,7 +202,7 @@ const notesPanel = $("notesPanel"),
   notesArea = $("notesArea");
 notesArea.value = localStorage.getItem(NOTES) || "";
 notesArea.addEventListener("input", () => {
-  const ok = writeLocal({ [NOTES]: notesArea.value });
+  const ok = saveNote();
   document.querySelector(".notes-subtitle").textContent = ok
     ? "Сохранено на устройстве"
     : "Не сохранено — скопируйте текст";
@@ -353,6 +357,10 @@ linksGrid.addEventListener("pointerdown", (e) => {
       ghost = null;
       placeholder = null;
       document.body.classList.remove("grid-dragging");
+      if (event?.type === "pointerup") {
+        const dest = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-drop]");
+        if (dest) return moveSites([+card.dataset.index], dest.dataset.drop);
+      }
       const order = [...linksGrid.querySelectorAll(".link")]
         .map((el) => el.dataset.index)
         .filter((i) => i !== "")
@@ -381,6 +389,7 @@ linksGrid.addEventListener("pointerdown", (e) => {
 let editingIndex = null;
 function openLinkModal(index = null) {
   editingIndex = index;
+  previewIcon(state.links[index]?.icon);
   const editing = index !== null;
   $("modalTitle").textContent = editing ? "Редактировать ссылку" : "Новая ссылка";
   $("modalSubtitle").textContent = editing ? "Измените название или адрес" : "Добавьте сайт в быстрый доступ";
@@ -397,6 +406,7 @@ function closeModal() {
   $("linkUrl").value = "";
 }
 function submitLinkModal() {
+  if ($("saveLink").disabled) return;
   const n = $("linkName").value.trim(),
     u = $("linkUrl").value.trim();
   if (!n || !u) {
@@ -408,8 +418,9 @@ function submitLinkModal() {
     toast("Проверьте адрес сайта");
     return;
   }
-  if (editingIndex !== null && state.links[editingIndex]) state.links[editingIndex] = { name: n, url };
-  else state.links.push({ name: n, url });
+  if (editingIndex !== null && state.links[editingIndex])
+    state.links[editingIndex] = editSite(state.links[editingIndex], n, url, customIcon);
+  else state.links.push(editSite(null, n, url, customIcon));
   if (!save()) return;
   renderLinks();
   closeModal();
@@ -506,7 +517,7 @@ function saveAllLinks() {
       toast("Проверьте адрес сайта");
       return;
     }
-    next.push({ name, url });
+    next.push(editSite(state.links[item.original], name, url));
   }
   const kept = new Set(editorLinks.map((x) => x.original));
   state.links.forEach((value, i) => {
@@ -562,7 +573,13 @@ function updateClock() {
   $("clock").textContent = n.toLocaleTimeString("ru-RU", o);
   $("date").textContent = n.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
   const h = n.getHours();
-  const base = h < 5 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер";
+  let base = h < 5 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер";
+  if (state.dayGreeting) {
+    const day = n.getDay();
+    if (day === 1 && h < 12) base = "Хорошей недели";
+    if (day === 5 && h >= 16) base = "Приятной пятницы";
+    if (!day || day === 6) base = h < 12 ? "Доброго утра выходного дня" : "Хороших выходных";
+  }
   $("greeting").textContent = state.userName && !state.privacy ? base + ", " + state.userName : base;
   if (!document.hidden) {
     const period = state.seconds ? 1000 : 60000;
@@ -571,10 +588,12 @@ function updateClock() {
 }
 function render() {
   renderLibrary();
+  renderWidgets();
   applyTheme();
   renderLinks();
   updateClock();
   $("historyToggle").checked = state.history;
+  $("siteIconsToggle").checked = state.siteIcons;
   $("faviconsToggle").checked = state.favicons;
   $("secondsToggle").checked = state.seconds;
   $("formatToggle").checked = state.format24;
@@ -693,10 +712,10 @@ $("columnsRow").onclick = (event) => {
 };
 $("closeSettings").onclick = () => toggleSettings(false);
 document.addEventListener("pointerdown", (e) => {
-  if (!e.target.closest("#settings,#settingsBtn,#appearanceBtn,#appToast")) toggleSettings(false);
+  if (!e.target.closest("#settings,#settingsBtn,#appearanceBtn,#appToast,#presets")) toggleSettings(false);
   if (!e.target.closest("#notesPanel,#notesBtn")) toggleNotes(false);
 });
-document.querySelectorAll(".theme-card").forEach(
+document.querySelectorAll("[data-theme]").forEach(
   (b) =>
     (b.onclick = () => {
       state.theme = b.dataset.theme;
@@ -761,7 +780,11 @@ const permissionFields = [
 async function checkPermissions(next) {
   for (const [permission, key] of permissionFields) {
     if (next[key])
-      next[key] = !!(await globalThis.chrome?.permissions?.contains({ permissions: [permission] }));
+      try {
+        next[key] = !!(await globalThis.chrome?.permissions?.contains({ permissions: [permission] }));
+      } catch {
+        next[key] = false;
+      }
   }
 }
 for (const [permission, key, id] of permissionFields) {
@@ -773,14 +796,28 @@ for (const [permission, key, id] of permissionFields) {
       const options = { permissions: [permission] };
       if (wanted) {
         state[key] = !!(await globalThis.chrome?.permissions?.request(options));
-        if (!state[key]) toast("Браузер не предоставил доступ");
+        if (!state[key])
+          toast(
+            key === "favicons" && state.siteIcons
+              ? "Браузер не дал доступ к кэшу. Иконки с сайтов по-прежнему включены."
+              : "Браузер не предоставил доступ",
+          );
       } else {
         state[key] = false;
         await globalThis.chrome?.permissions?.remove(options);
       }
-    } catch {
+    } catch (error) {
       state[key] = false;
-      toast("Нет доступа к этой функции");
+      if (/context invalidated/i.test(error.message))
+        toast("Расширение обновилось. Откройте новую вкладку и повторите попытку.", { duration: 6500 });
+      else
+        toast(
+          "Ошибка при запросе разрешения на " +
+            (key === "favicons" ? "доступ к кэшу иконок" : "доступ к закладкам") +
+            ". " +
+            error.message,
+          { duration: 6500 },
+        );
     } finally {
       save();
       input.disabled = false;
@@ -812,18 +849,11 @@ $("clearRecent").onclick = () => {
 $("resetBtn").onclick = () => {
   if (!confirm("Вернуть оформление по умолчанию и удалить загруженный фон? Ссылки и заметки сохранятся."))
     return;
-  const { pages, page, trash, history, showBookmarks, favicons, openInNewTab, userName } = state;
-  const old = state.media;
-  state = Object.assign(fresh(), {
-    pages,
-    page,
-    trash,
-    history,
-    showBookmarks,
-    favicons,
-    openInNewTab,
-    userName,
-  });
+  const old = sceneSettings().media;
+  const scene = state.scene;
+  Object.assign(state, styleOnly(fresh()), { idle: 0 });
+  if (currentPage(state).scene) state.scene = scene;
+  Object.assign(sceneSettings(), { scene: "plain", media: "", mediaName: "", bg: "", useMedia: true });
   if (save()) {
     if (old) mediaStore("delete", old);
     render();
@@ -879,10 +909,20 @@ $("userNameInput").oninput = (e) => {
 /* ===== Экспорт / импорт настроек ===== */
 $("exportBtn").onclick = () => {
   const settings = { ...state, bg: "", media: "", mediaName: "", privacy: false };
-  const data = { app: "dotnest", version: 3, settings, recent: getRecent(), notes: notesArea.value };
+  const data = {
+    app: "dotnest",
+    version: 4,
+    settings,
+    recent: getRecent(),
+    notes: localStorage.getItem(NOTES) || "",
+  };
   download(
     "dotnest-" + new Date().toISOString().slice(0, 10) + ".json",
-    JSON.stringify(data, null, 2),
+    JSON.stringify(
+      data,
+      (k, v) => (["iconPath", "city"].includes(k) ? undefined : ["media", "mediaName"].includes(k) ? "" : v),
+      2,
+    ),
     "application/json",
   );
 };
@@ -913,6 +953,17 @@ $("importInput").onchange = async (e) => {
         useMedia: state.useMedia,
       });
     next.privacy = false;
+    next.siteIcons = state.siteIcons && next.siteIcons;
+    for (const pg of next.pages) {
+      const old = state.pages.find((p) => p.id === pg.id);
+      if (old?.media)
+        Object.assign(pg, {
+          media: old.media,
+          mediaName: old.mediaName,
+          useMedia: old.useMedia,
+          scene: pg.scene || old.scene,
+        });
+    }
     await checkPermissions(next);
   } catch {
     toast("Некорректный файл. Проверьте настройки, фон и адреса сайтов.", { duration: 4000 });
@@ -920,7 +971,7 @@ $("importInput").onchange = async (e) => {
   }
   if (
     !confirm(
-      "Заменить настройки и ссылки данными из файла? Если в нём есть заметки или история запросов, они также заменят текущие.",
+      "Заменить настройки и ссылки данными из файла? Если включены иконки сайтов, Dotnest обратится к добавленным доменам. Если в нём есть заметки или история запросов, они также заменят текущие.",
     )
   )
     return;
@@ -930,6 +981,8 @@ $("importInput").onchange = async (e) => {
   if (!writeLocal(changes)) return;
   if (state.media && !next.media) mediaStore("delete", state.media);
   state = next;
+  pruneWallpapers();
+  noteIndex = 0;
   if (NOTES in changes) notesArea.value = changes[NOTES];
   render();
   toast("Настройки импортированы");
@@ -938,12 +991,32 @@ $("importInput").onchange = async (e) => {
 /* ===== Горячие клавиши: «/» поиск, «1–9» ссылки, «E» режим перемещения, «N» заметки ===== */
 document.addEventListener("keydown", (e) => {
   if (
+    e.defaultPrevented ||
+    focusing ||
+    arranging ||
     e.repeat ||
     gripArmed ||
     e.key === "Escape" ||
     document.querySelector(".modal:not(.hidden),dialog[open]")
   )
     return;
+  if (!state.privacy && (e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyK") {
+    e.preventDefault();
+    showCommands();
+    return;
+  }
+  if (
+    !e.altKey &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.shiftKey &&
+    e.code === "KeyF" &&
+    !e.target.matches("input,textarea,select")
+  ) {
+    e.preventDefault();
+    focusMode(true);
+    return;
+  }
   if (
     e.shiftKey &&
     e.code === "KeyD" &&
@@ -1002,7 +1075,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key >= "1" && e.key <= "9") {
     if (!state.shortcuts || reorderMode) return;
-    const x = state.links[+e.key - 1];
+    const x = [...state.links].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))[+e.key - 1];
     if (x) {
       if (state.openInNewTab) {
         window.open(x.url, "_blank", "noopener");
@@ -1062,7 +1135,7 @@ $("linkModal").onclick = (e) => {
 
 /* Esc: подсказки → модалки → заметки → режим перемещения → настройки */
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape" || $("groupDialog").open) return;
+  if (e.key !== "Escape" || document.querySelector("dialog[open]") || e.defaultPrevented) return;
   if (document.querySelector(".floating:not([hidden])")) {
     closeMenus();
     return;
@@ -1091,6 +1164,7 @@ document.addEventListener("keydown", (e) => {
     cancelDrag();
     return;
   }
+  if (selection) return stopSelecting();
   if (reorderMode) setReorderMode(false);
 });
 
@@ -1109,14 +1183,14 @@ function closeDialog(id) {
   $(id === "linksEditorModal" ? "bulkEditBtn" : state.links.length ? "addLinkBtn" : "firstLink").focus();
 }
 window.addEventListener("storage", (e) => {
-  if (e.key === NOTES || e.key === null)
-    notesArea.value = state.privacy ? "" : localStorage.getItem(NOTES) || "";
+  if (e.key === NOTES || e.key === null) refreshNotes();
   if (e.key === RECENT || e.key === null) closeSuggestions();
   if (e.key === SETTINGS || e.key === null) {
     cancelDrag?.();
     const next = load();
     closeMenus();
-    $("groupDialog").close();
+    document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+    if (arranging) endLayout(false);
     if (
       (next.privacy ||
         currentBoard(next).id !== currentBoard(state).id ||
@@ -1128,11 +1202,16 @@ window.addEventListener("storage", (e) => {
       toast("Ссылки изменились в другой вкладке");
     }
     state = next;
+    rememberWallpapers();
     render();
   }
 });
 async function start() {
+  rememberWallpapers();
   initLibrary();
+  initActions();
+  initWorkspace();
+  initWidgets();
   initScene();
   for (const [key, label] of Object.entries(CLOCKS)) $("clockFace").add(new Option(label, key));
   $("clockFace").onchange = (e) => {

@@ -29,6 +29,8 @@ function choosePage(index) {
   changeGroup();
 }
 function changeGroup() {
+  if (!motion.matches)
+    document.querySelector(".page").animate([{ opacity: 0.42 }, { opacity: 1 }], { duration: 260 });
   closeMenus();
   if (reorderMode) setReorderMode(false);
   if (save()) render();
@@ -199,7 +201,7 @@ function renderLibrary() {
     $("importText").value = "";
     $("trashList").replaceChildren();
   } else {
-    if (document.activeElement !== $("notesArea")) $("notesArea").value = localStorage.getItem(NOTES) || "";
+    refreshNotes();
     if (!$("recent").hidden) showTrash();
   }
 }
@@ -252,7 +254,17 @@ function importLinks(items) {
     }
   }
   if (!links.length) return toast("Новых адресов не найдено");
-  if (!confirm("Добавить в «" + currentBoard(state).name + "» " + pluralSites(links.length) + "?")) return;
+  if (
+    !confirm(
+      "Добавить в «" +
+        currentBoard(state).name +
+        "» " +
+        pluralSites(links.length) +
+        "?" +
+        (state.siteIcons ? " При отображении иконок Dotnest обратится к добавленным сайтам." : ""),
+    )
+  )
+    return;
   state.links.push(...links);
   state.shortcuts = true;
   if (save()) {
@@ -289,6 +301,7 @@ async function browserImport() {
 }
 
 const panels = {
+  widgetsView: ["widgets", "Виджеты"],
   general: ["gear", "Настройки"],
   design: ["palette", "Оформление"],
   imports: ["download", "Импорт закладок"],
@@ -299,6 +312,9 @@ function showPanel(view = "general", focusId) {
   closeMenus();
   closeSuggestions();
   for (const key in panels) $(key).hidden = key !== view;
+  document
+    .querySelectorAll("[data-panel]")
+    .forEach((b) => b.classList.toggle("active", b.dataset.panel === view));
   const [glyph, label] = panels[view];
   $("panelTitle").innerHTML = icon(glyph) + label;
   $("panelBack").hidden = view === "general";
@@ -317,7 +333,7 @@ function initLibrary() {
     };
   }
   document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest(".anchor")) closeMenus();
+    if (!e.target.closest(".anchor,.floating")) closeMenus();
   });
   $("privateMenu").onclick = $("privacyBtn").onclick = $("unhide").onclick = togglePrivacy;
   $("settingsBtn").onclick = $("panelBack").onclick = () => showPanel();
@@ -366,6 +382,8 @@ function initLibrary() {
   };
   const shortcuts = [
     ["Поиск", "Ctrl K"],
+    ["Поиск по Dotnest", "Ctrl Shift K"],
+    ["Фокус", "F"],
     ["Новая ссылка", "Shift L"],
     ["Новая доска", "Shift B"],
     ["Новая страница", "Shift P"],

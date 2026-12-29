@@ -39,6 +39,22 @@ const DEFAULTS = {
   cardBlur: 16,
   history: false,
   favicons: false,
+  siteIcons: true,
+  parallax: false,
+  frosted: false,
+  dayGreeting: false,
+  cards: "rows",
+  typeface: "system",
+  idle: 0,
+  layout: {},
+  presets: [],
+  widgets: [],
+  tasks: [],
+  memos: [],
+  zones: ["Europe/London", "Asia/Tokyo"],
+  timer: { duration: 25, left: 1500, end: 0 },
+  event: { name: "", date: "" },
+  city: null,
 };
 const THEMES = ["minimal", "glass", "aurora", "mono", "snow", "midnight", "neon", "ocean", "rose", "forest"];
 const SETTINGS = "minimalNewTab",
@@ -101,10 +117,132 @@ function bindLinks(data) {
 function fresh() {
   return bindLinks({ ...structuredClone(DEFAULTS), pages: [pageGroup()] });
 }
-const SCENES = { lake: "Лунное озеро", silk: "Сияние", space: "Космос", plain: "Минимализм" };
+const SCENES = {
+  lake: "Лунное озеро",
+  silk: "Сияние",
+  space: "Космос",
+  plain: "Минимализм",
+  rain: "Дождь",
+  snowfall: "Снег",
+  fog: "Туман",
+  waves: "Чёрные волны",
+};
 const CLOCKS = { light: "Тонкие", bold: "Жирные", serif: "С засечками", mono: "Цифровые" };
 const RETENTION = 30 * 24 * 60 * 60 * 1000;
+function validIconPath(path) {
+  return (
+    typeof path === "string" &&
+    path.length <= 250 &&
+    /^\/(?!\/)[a-z\d_./@-]+\.(?:png|svg|ico|webp|jpe?g|gif|avif)$/i.test(path)
+  );
+}
 const validId = (v) => typeof v === "string" && /^[a-f0-9-]{36}$/i.test(v);
+
+const widgetNames = {
+  tasks: "Задачи",
+  timer: "Помодоро",
+  calendar: "Календарь",
+  notes: "Заметки",
+  event: "До события",
+  zones: "Мировые часы",
+  weather: "Погода",
+};
+const styles = [
+  "theme",
+  "blur",
+  "dim",
+  "scene",
+  "speed",
+  "density",
+  "clockFace",
+  "showClock",
+  "showSearch",
+  "compact",
+  "clockScale",
+  "radius",
+  "accent",
+  "animateBg",
+  "grid",
+  "gridOpacity",
+  "columns",
+  "showDate",
+  "showGreeting",
+  "showHost",
+  "cardOpacity",
+  "cardBlur",
+  "parallax",
+  "frosted",
+  "cards",
+  "typeface",
+  "layout",
+  "dayGreeting",
+  "seconds",
+  "format24",
+];
+const styleOnly = (s) => Object.fromEntries(styles.map((key) => [key, s[key]]));
+function decodeStyle(style) {
+  const clean = styleOnly(isRecord(style) ? style : {});
+  return styleOnly(decodeSettings({ ...clean, links: [] }));
+}
+function validZone(zone) {
+  if (typeof zone !== "string" || zone.length > 60) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+function normalizeExtras(next, s, strict) {
+  const text = (x, max) => (typeof x === "string" ? x.slice(0, max) : "");
+  const list = (x) => (Array.isArray(x) ? x : []);
+  if (["rows", "squares", "circles", "icons"].includes(s.cards)) next.cards = s.cards;
+  if (["system", "rounded", "serif", "mono"].includes(s.typeface)) next.typeface = s.typeface;
+  if ([0, 1, 3, 5, 10, 15].includes(s.idle)) next.idle = s.idle;
+  for (const id of ["timeBlock", "searchBlock", "shortcuts", ...Object.keys(widgetNames)]) {
+    const pos = s.layout?.[id];
+    if (Array.isArray(pos) && pos.length === 2 && pos.every((v) => Number.isFinite(v) && v >= 0 && v <= 1))
+      next.layout[id] = pos;
+  }
+  next.presets = list(s.presets)
+    .filter((p) => isRecord(p) && typeof p.name === "string" && isRecord(p.style))
+    .map((p) => ({ name: text(p.name, 40), style: decodeStyle(p.style) }));
+  next.widgets = [
+    ...new Set(list(s.widgets).filter((w) => typeof w === "string" && Object.hasOwn(widgetNames, w))),
+  ];
+  next.tasks = list(s.tasks)
+    .filter((t) => typeof t?.name === "string")
+    .map((t) => ({ name: text(t.name, 180), done: t.done === true }));
+  next.memos = list(s.memos).filter((n) => typeof n === "string");
+  if (Array.isArray(s.zones)) next.zones = [...new Set(s.zones.slice(0, 8).filter(validZone))];
+  const timer = s.timer;
+  if (Number.isInteger(timer?.duration) && timer.duration > 0 && timer.duration <= 120) {
+    const total = timer.duration * 60;
+    next.timer = {
+      duration: timer.duration,
+      left: Number.isFinite(timer.left) ? Math.min(total, Math.max(0, timer.left)) : total,
+      end:
+        !strict && Number.isFinite(timer.end) && timer.end > 0
+          ? Math.min(timer.end, Date.now() + total * 1000)
+          : 0,
+    };
+  }
+  if (
+    typeof s.event?.date === "string" &&
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s.event.date) &&
+    Number.isFinite(Date.parse(s.event.date))
+  )
+    next.event = { name: text(s.event.name, 60), date: s.event.date };
+  if (
+    !strict &&
+    typeof s.city?.name === "string" &&
+    Number.isFinite(s.city.lat) &&
+    Number.isFinite(s.city.lon) &&
+    Math.abs(s.city.lat) <= 90 &&
+    Math.abs(s.city.lon) <= 180
+  )
+    next.city = { name: text(s.city.name, 80), lat: s.city.lat, lon: s.city.lon };
+}
 function decodeSettings(source, strict = false) {
   if (!isRecord(source) || (!Array.isArray(source.pages) && !Array.isArray(source.links)))
     throw Error("Некорректный формат настроек");
@@ -157,7 +295,16 @@ function decodeSettings(source, strict = false) {
       if (strict) throw Error("Проверьте адреса сайтов в файле");
       return null;
     }
-    return { name: label(item.name, new URL(url).hostname).slice(0, 32), url };
+    const x = { name: label(item.name, new URL(url).hostname).slice(0, 32), url };
+    if (item?.pinned === true) x.pinned = true;
+    if (
+      typeof item?.icon === "string" &&
+      item.icon.length < 85000 &&
+      /^data:image\/(png|webp);base64,[a-z0-9+/]+=*$/i.test(item.icon)
+    )
+      x.icon = item.icon;
+    if (!strict && validIconPath(item?.iconPath)) x.iconPath = item.iconPath;
+    return x;
   }
   const index = (i, list) => (Number.isInteger(i) && i >= 0 && i < list.length ? i : 0);
   function parseBoard(b) {
@@ -168,6 +315,10 @@ function decodeSettings(source, strict = false) {
     if (!Array.isArray(p?.boards) || !p.boards.length) throw Error("Некорректная страница");
     return {
       id: identifier(p.id),
+      ...(typeof p.scene === "string" && Object.hasOwn(SCENES, p.scene) ? { scene: p.scene } : {}),
+      ...(!strict && validId(p.media)
+        ? { media: p.media, mediaName: label(p.mediaName, "Файл"), useMedia: p.useMedia !== false }
+        : {}),
       name: label(p.name, "Страница"),
       boards: p.boards.map(parseBoard),
       board: index(p.board, p.boards),
@@ -200,6 +351,7 @@ function decodeSettings(source, strict = false) {
           time: Math.min(t.time, Date.now()),
         });
     }
+  normalizeExtras(next, source, strict);
   return bindLinks(next);
 }
 function recentList(list) {
