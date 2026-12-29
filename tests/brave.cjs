@@ -68,6 +68,151 @@ async function test() {
       ["function", "undefined", 0],
     );
     await shot("01-start");
+    // Simulate the active web tab as headless Brave doesn't expose the toolbar UI.
+    const popup = await browser.newPage();
+    await popup.addInitScript(() => {
+      chrome.tabs.query = async () => [{ title: "Popup", url: "https://popup.example/" }];
+    });
+    await popup.goto(new URL("popup.html", p.url()).href);
+    await popup.click("form button", { timeout: 3000 });
+    await p.waitForFunction(() => state.links[0]?.name === "Popup");
+    if (!popup.isClosed()) await popup.close();
+    await p.evaluate(() => localStorage.clear());
+    await p.reload();
+    await click("#firstImport");
+    await p.fill(
+      "#importText",
+      "Example https://example.com\nhttps://example.com\nhttps://example.org\njavascript:bad",
+    );
+    await click("#textImport");
+    assert.deepEqual(await names(), ["Example", "example.org"]);
+    await click("#pageBtn");
+    await click("#pageMenu .create");
+    await p.fill("#groupName", "Работа");
+    await click("#groupSave");
+    assert.deepEqual(await names(), []);
+    await p.keyboard.press("Shift+b");
+    await p.fill("#groupName", "Проект");
+    await click("#groupSave");
+    await add("Test", "test.net");
+    await click("#boardBtn");
+    await click("#boardMenu .group-row:last-of-type .tool");
+    await click("#groupRemove");
+    assert.deepEqual(await names(), []);
+    await click("#menuBtn");
+    await click("#recentBtn");
+    await click(".trash-row button:first-of-type");
+    await click("#doneBtn");
+    assert.deepEqual(await names(), ["Test"]);
+    await click("#privacyBtn");
+    await p.reload();
+    assert.deepEqual(await names(), []);
+    assert(await p.isVisible("#unhide"));
+    assert(!(await p.isVisible("#notesBtn")));
+    await p.keyboard.press("Shift+d");
+    assert.deepEqual(await names(), ["Test"]);
+    await p.keyboard.press("Alt+1");
+    assert.deepEqual(await names(), ["Example", "example.org"]);
+    await click("#menuBtn");
+    await click("#settingsBtn");
+    const htmlWait = p.waitForEvent("download");
+    await click("#exportHtml");
+    const html = fs.readFileSync(await (await htmlWait).path(), "utf8");
+    assert(html.includes("<H3>Проект</H3>"));
+    await click("#importBtn");
+    await p.setInputFiles("#htmlFile", {
+      name: "export.html",
+      mimeType: "text/html",
+      buffer: Buffer.from(html),
+    });
+    await p.waitForFunction(() => state.links.length === 3);
+    await click("#pageBtn");
+    await click("#pageMenu .group-row:nth-child(2) .tool");
+    await click("#groupRemove");
+    await click(".toast-action");
+    assert.deepEqual(await names(), ["Test"]);
+    await click("#appearanceBtn");
+    await click("[data-scene=lake]");
+    await click("#closeSettings");
+    await p.reload();
+
+    await p.emulateMedia({ reducedMotion: "no-preference" });
+    await p.waitForFunction(() => playing && elapsed > 0);
+    await click("#playBtn");
+    assert.equal(await p.evaluate(() => playing), false);
+    await click("#playBtn");
+    await click("#appearanceBtn");
+    const bytes = await p.evaluate(async () => {
+      const c = document.createElement("canvas");
+      c.width = 128;
+      c.height = 100;
+      const ctx = c.getContext("2d");
+      const capture = c.captureStream(12);
+      const recorder = new MediaRecorder(capture, { mimeType: "video/webm" });
+      const data = new Promise(
+        (resolve) =>
+          (recorder.ondataavailable = async (e) =>
+            resolve(Array.from(new Uint8Array(await e.data.arrayBuffer())))),
+      );
+      recorder.start();
+      for (let j = 0; j < 7; j++) {
+        ctx.fillStyle = j % 2 ? "red" : "green";
+        ctx.fillRect(0, 0, 128, 100);
+        await new Promise((resolve) => setTimeout(resolve, 85));
+      }
+      recorder.stop();
+      capture.getTracks().forEach((track) => track.stop());
+      return data;
+    });
+    await p.setInputFiles("#fileInput", {
+      name: "motion.webm",
+      mimeType: "video/webm",
+      buffer: Buffer.from(bytes),
+    });
+    await p.waitForFunction(() => state.media && !document.querySelector("#film").paused);
+    await p.reload();
+    await p.waitForFunction(() => !document.querySelector("#film").paused);
+    await click("#playBtn");
+    assert(
+      await p.evaluate(() => document.querySelector("#film").paused && document.querySelector("#film").muted),
+    );
+    await click("#shuffleBtn");
+    await click("#appearanceBtn");
+    await click("#returnBgBtn");
+    await click("#closeSettings");
+    await click("#playBtn");
+    await p.waitForFunction(() => state.media && !document.querySelector("#film").paused);
+    await click("#appearanceBtn");
+    const gif = Buffer.from(
+      "47494638396101000100800000000000ffffff21ff0b4e45545343415045322e30030100000021f904000a0000002c000000000100010000020244010021f904000a0000002c00000000010001000002024c01003b",
+      "hex",
+    );
+    await p.setInputFiles("#fileInput", { name: "motion.gif", mimeType: "image/gif", buffer: gif });
+    await p.waitForFunction(
+      () => state.mediaName === "motion.gif" && document.querySelector("#photo").naturalWidth === 1,
+    );
+    await click("#closeSettings");
+    await click("#playBtn");
+    await p.waitForFunction(() => document.querySelector("#photo").src.startsWith("data:image/"));
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    await click("#menuBtn");
+    await click("#settingsBtn");
+    await click("#wipeBtn");
+    await p.waitForFunction(
+      () => typeof state !== "undefined" && !localStorage.length && !state.links.length,
+    );
+    assert.deepEqual(await names(), []);
+    console.log("OK import/export HTML and text, pages, boards, trash, privacy, live canvas, video, reset");
+    await p.evaluate(() => {
+      localStorage.setItem(
+        "minimalNewTab",
+        JSON.stringify({ theme: "mono", links: [{ name: "Legacy", url: "https://example.net" }] }),
+      );
+    });
+    await p.reload();
+    assert.deepEqual(await names(), ["Legacy"]);
+    await p.evaluate(() => localStorage.clear());
+    await p.reload();
     await p.focus("#firstLink");
     await p.keyboard.press("n");
     await p.keyboard.type("Quick note");
@@ -106,16 +251,16 @@ async function test() {
     await p.reload();
     assert.deepEqual(await names(), []);
     console.log("OK clean install, notes, empty search, URL validation, drag, undo, bulk and last deletion");
-    await click("#settingsBtn");
+    await click("#appearanceBtn");
     await click("[data-columns='6']");
     await p.setInputFiles("#fileInput", path.join(dir, "icons/icon128.png"));
-    await p.waitForFunction(() => state.bg.startsWith("data:image/webp"));
+    await p.waitForFunction(() => state.media && document.querySelector("#photo").naturalWidth > 0);
     await p.reload();
     assert.equal(await p.evaluate(() => state.columns), 6);
-    assert.match(await p.evaluate(() => state.bg), /^data:image/);
-    await click("#settingsBtn");
+    await p.waitForFunction(() => state.media && document.querySelector("#photo").naturalWidth > 0);
+    await click("#appearanceBtn");
     await click("#resetBgBtn");
-    assert.equal(await p.evaluate(() => state.bg), "");
+    assert.equal(await p.evaluate(() => state.media), "");
     await click("#resetBtn");
     assert.equal(await p.evaluate(() => state.columns), 5);
     const examples = [
@@ -131,7 +276,7 @@ async function test() {
       ["Погода", "https://meteoinfo.ru/"],
     ].map(([name, url]) => ({ name, url }));
     await importFile({
-      settings: { theme: "aurora", links: examples, userName: "Алекс", showBookmarks: true },
+      settings: { theme: "minimal", links: examples, userName: "Алекс", showBookmarks: true },
       notes:
         "На сегодня\n\n□ Выбрать фотографии для альбома\n□ Заказать билеты на выходные\n□ Забрать книги из библиотеки",
     });
@@ -140,13 +285,21 @@ async function test() {
     await click("#closeSettings");
     await p.reload();
     await shot("02-links");
+    await click("#appearanceBtn");
+    await click("[data-scene=lake]");
+    await click("#closeSettings");
+    await shot("05-lake");
+    await click("#appearanceBtn");
+    await click("[data-scene=plain]");
+    await click("#closeSettings");
+    await click("#menuBtn");
     await click("#settingsBtn");
     await shot("03-settings");
     const download = p.waitForEvent("download");
     await click("#exportBtn");
     const file = await download;
     const backup = JSON.parse(fs.readFileSync(await file.path(), "utf8"));
-    assert.deepEqual(backup.settings.links, examples);
+    assert.deepEqual(backup.settings.pages[0].boards[0].links, examples);
     assert(backup.notes.includes("альбома"));
     await importFile({ links: [], bg: "https://example.org/bg.jpg" });
     await p.waitForFunction(() => document.querySelector("#appToast").textContent.includes("Некорректный"));
@@ -154,6 +307,8 @@ async function test() {
       await names(),
       examples.map((x) => x.name),
     );
+    await click("#closeSettings");
+    await click("#appearanceBtn");
     await click("[data-theme=snow]");
     await click("#closeSettings");
     await p.reload();
@@ -166,7 +321,7 @@ async function test() {
     await p.fill("#notesArea", "Shared");
     await click("#closeNotes");
     await other.waitForFunction(() => document.querySelector("#notesArea").value === "Shared");
-    await click("#settingsBtn");
+    await click("#appearanceBtn");
     await click("#secondsToggle");
     await click("#formatToggle");
     await other.waitForFunction(() => state.seconds === true && !state.format24);

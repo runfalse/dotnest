@@ -7,11 +7,13 @@ root = Path(__file__).resolve().parent
 manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
 files = [
     "manifest.json", "newtab.html", "style.css", "data.js", "newtab.js", "LICENSE",
+    "icons/dotnest.svg", "symbols.js", "library.js", "backdrop.js",
+    "popup.html", "popup.css", "popup.js",
     "icons/icon16.png", "icons/icon32.png", "icons/icon48.png", "icons/icon128.png",
 ]
 assert set(manifest["icons"].values()) <= set(files)
 assert manifest["chrome_url_overrides"]["newtab"] in files
-archive = root / "dist" / "minimal-new-tab.zip"
+archive = root / "dist" / "dotnest.zip"
 archive.parent.mkdir(exist_ok=True)
 with ZipFile(archive, "w") as package:
     for name in files:

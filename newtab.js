@@ -2,6 +2,7 @@
 let state = load();
 const $ = (id) => document.getElementById(id);
 function save() {
+  state.trash = state.trash.filter((t) => Date.now() - t.time < RETENTION);
   if (writeLocal({ [SETTINGS]: JSON.stringify(state) })) return true;
   state = load();
   render();
@@ -79,12 +80,13 @@ function applyTheme() {
   document
     .querySelectorAll("#columnsRow .pill")
     .forEach((b) => b.classList.toggle("active", +b.dataset.columns === state.columns));
-  // Фон
-  $("background").style.filter = `blur(${state.blur}px)`;
-  $("background").style.backgroundImage = state.bg ? `url("${state.bg}")` : "none";
-  $("wallpaperPreview").style.backgroundImage = state.bg ? `url("${state.bg}")` : "none";
-  const wpSpan = $("wallpaperPreview").querySelector("span");
-  if (wpSpan) wpSpan.style.display = state.bg ? "none" : "block";
+  refreshScene();
+  $("clock").hidden = !state.showClock;
+  document.querySelector(".search-wrap").hidden = !state.showSearch;
+  document.body.dataset.clock = state.clockFace;
+  document.body.classList.toggle("compact", state.compact);
+  $("clockFace").value = state.clockFace;
+  for (const key of ["showSearch", "showClock", "compact"]) $(key + "Toggle").checked = state[key];
   // Дата и приветствие
   const d = $("date");
   if (d) d.style.display = state.showDate ? "" : "none";
@@ -107,7 +109,7 @@ let renderVersion = 0;
 function renderLinks(quiet = false) {
   const grid = $("links");
   grid.classList.toggle("no-anim", quiet);
-  document.querySelector(".shortcuts").hidden = !state.shortcuts;
+  document.querySelector(".shortcuts").hidden = !state.shortcuts || state.privacy;
   $("bookmarkCount").hidden = !state.shortcuts;
   if ((!state.shortcuts || !state.links.length) && reorderMode) return setReorderMode(false);
   const version = ++renderVersion;
@@ -116,7 +118,10 @@ function renderLinks(quiet = false) {
     if (version !== renderVersion) return;
     const empty = !items.length;
     $("firstLink").hidden = !empty;
-    document.querySelector(".section-head").hidden = empty;
+    $("empty").hidden = !empty;
+    $("addLinkBtn").hidden = empty;
+    document.querySelector(".section-head").hidden =
+      empty && currentPage(state).boards.length === 1 && currentBoard(state).name === "Быстрый доступ";
     $("editLinksBtn").hidden = !state.links.length;
     $("bookmarkCount").textContent = empty ? "" : pluralSites(items.length);
     grid.replaceChildren();
@@ -160,7 +165,7 @@ function renderLinks(quiet = false) {
       grid.append(card);
     }
   };
-  if (!state.shortcuts) {
+  if (!state.shortcuts || state.privacy) {
     grid.replaceChildren();
     return;
   }
@@ -199,9 +204,12 @@ notesArea.addEventListener("input", () => {
     : "Не сохранено — скопируйте текст";
 });
 function toggleNotes(on = !notesPanel.classList.contains("open")) {
+  if (state.privacy && on) return;
   notesPanel.classList.toggle("open", on);
   notesPanel.inert = !on;
   if (on) {
+    closeMenus();
+    closeSuggestions();
     toggleSettings(false);
     notesArea.focus();
   } else if (notesPanel.contains(document.activeElement)) $("notesBtn").focus();
@@ -412,7 +420,7 @@ function submitLinkModal() {
 let editorLinks = [];
 let editorDragIndex = null;
 function openLinksEditor() {
-  editorLinks = state.links.map((x) => ({ name: x.name || "", url: x.url || "" }));
+  editorLinks = state.links.map((x, original) => ({ original, name: x.name || "", url: x.url || "" }));
   renderEditorList();
   openDialog("linksEditorModal", $("closeLinksEditor"));
 }
@@ -500,6 +508,10 @@ function saveAllLinks() {
     }
     next.push({ name, url });
   }
+  const kept = new Set(editorLinks.map((x) => x.original));
+  state.links.forEach((value, i) => {
+    if (!kept.has(i)) discard("link", value, i);
+  });
   state.links = next;
   if (!save()) return;
   closeLinksEditor();
@@ -542,6 +554,7 @@ function toast(message, opts = {}) {
 
 let clockTimer;
 function updateClock() {
+  document.body.classList.toggle("long-clock", state.seconds || !state.format24);
   clearTimeout(clockTimer);
   const n = new Date(),
     o = { hour: "2-digit", minute: "2-digit", hour12: !state.format24 };
@@ -550,13 +563,14 @@ function updateClock() {
   $("date").textContent = n.toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" });
   const h = n.getHours();
   const base = h < 5 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер";
-  $("greeting").textContent = state.userName ? base + ", " + state.userName : base;
+  $("greeting").textContent = state.userName && !state.privacy ? base + ", " + state.userName : base;
   if (!document.hidden) {
     const period = state.seconds ? 1000 : 60000;
     clockTimer = setTimeout(updateClock, period - (n.getTime() % period));
   }
 }
 function render() {
+  renderLibrary();
   applyTheme();
   renderLinks();
   updateClock();
@@ -568,7 +582,7 @@ function render() {
   $("shortcutsToggle").checked = state.shortcuts;
   $("dateToggle").checked = state.showDate;
   $("greetingToggle").checked = state.showGreeting;
-  $("animToggle").checked = state.animateBg;
+
   $("gridToggle").checked = state.grid;
   $("newTabToggle").checked = state.openInNewTab;
   $("hostToggle").checked = state.showHost;
@@ -581,7 +595,7 @@ const searchSuggestions = $("searchSuggestions"),
 let suggestionIndex = -1;
 function renderSuggestions() {
   const q = searchInput.value.trim();
-  const recent = state.history ? getRecent() : [];
+  const recent = state.history && !state.privacy ? getRecent() : [];
   const list = [];
   if (q) {
     list.push({ main: q, sub: "Искать", icon: "⌕" });
@@ -633,7 +647,7 @@ function submitSearch(q) {
     toast("Откройте страницу как расширение браузера");
     return;
   }
-  if (state.history)
+  if (state.history && !state.privacy)
     writeLocal({ [RECENT]: JSON.stringify([q, ...getRecent().filter((x) => x !== q)].slice(0, 6)) });
   chrome.search.query({ text: q, disposition: "CURRENT_TAB" }, () => {
     if (chrome.runtime.lastError) toast("Поиск недоступен");
@@ -679,7 +693,7 @@ $("columnsRow").onclick = (event) => {
 };
 $("closeSettings").onclick = () => toggleSettings(false);
 document.addEventListener("pointerdown", (e) => {
-  if (!e.target.closest("#settings,#settingsBtn")) toggleSettings(false);
+  if (!e.target.closest("#settings,#settingsBtn,#appearanceBtn,#appToast")) toggleSettings(false);
   if (!e.target.closest("#notesPanel,#notesBtn")) toggleNotes(false);
 });
 document.querySelectorAll(".theme-card").forEach(
@@ -796,50 +810,24 @@ $("clearRecent").onclick = () => {
   toast("История запросов очищена");
 };
 $("resetBtn").onclick = () => {
-  if (!confirm("Сбросить настройки и фон? Быстрые ссылки, заметки и история запросов сохранятся.")) return;
-  state = { ...structuredClone(DEFAULTS), links: state.links };
-  if (save()) {
-    render();
-    toast("Настройки сброшены");
-  }
-};
-
-$("uploadBtn").onclick = () => $("fileInput").click();
-$("resetBgBtn").onclick = () => {
-  state.bg = "";
-  if (save()) applyTheme();
-};
-$("fileInput").onchange = async (e) => {
-  const file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  if (
-    !["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type) ||
-    file.size > 20 * 1024 * 1024
-  ) {
-    toast("Выберите JPG, PNG, WebP или AVIF до 20 МБ");
+  if (!confirm("Вернуть оформление по умолчанию и удалить загруженный фон? Ссылки и заметки сохранятся."))
     return;
-  }
-  $("uploadBtn").disabled = true;
-  try {
-    const img = await createImageBitmap(file);
-    const canvas = document.createElement("canvas");
-    let scale = Math.min(1, 2560 / Math.max(img.width, img.height));
-    let bg;
-    do {
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-      bg = canvas.toDataURL("image/webp", 0.85);
-      scale *= 0.75;
-    } while (bg.length > 1800000);
-    img.close();
-    state.bg = bg;
-    if (save()) applyTheme();
-  } catch {
-    toast("Не удалось открыть изображение");
-  } finally {
-    $("uploadBtn").disabled = false;
+  const { pages, page, trash, history, showBookmarks, favicons, openInNewTab, userName } = state;
+  const old = state.media;
+  state = Object.assign(fresh(), {
+    pages,
+    page,
+    trash,
+    history,
+    showBookmarks,
+    favicons,
+    openInNewTab,
+    userName,
+  });
+  if (save()) {
+    if (old) mediaStore("delete", old);
+    render();
+    toast("Оформление сброшено");
   }
 };
 $("shortcutsToggle").onchange = (e) => {
@@ -890,20 +878,14 @@ $("userNameInput").oninput = (e) => {
 
 /* ===== Экспорт / импорт настроек ===== */
 $("exportBtn").onclick = () => {
-  const data = JSON.stringify(
-    { app: "minimal-new-tab", version: 2, settings: state, recent: getRecent(), notes: notesArea.value },
-    null,
-    2,
+  const settings = { ...state, bg: "", media: "", mediaName: "", privacy: false };
+  const data = { app: "dotnest", version: 3, settings, recent: getRecent(), notes: notesArea.value };
+  download(
+    "dotnest-" + new Date().toISOString().slice(0, 10) + ".json",
+    JSON.stringify(data, null, 2),
+    "application/json",
   );
-  const blob = new Blob([data], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "minimal-new-tab-" + new Date().toISOString().slice(0, 10) + ".json";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  toast("Экспорт начат");
 };
-$("importBtn").onclick = () => $("importInput").click();
 $("importInput").onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
@@ -915,13 +897,22 @@ $("importInput").onchange = async (e) => {
   let parsed, next;
   try {
     parsed = JSON.parse(await file.text());
-    if (!isRecord(parsed) || (parsed.app && parsed.app !== "minimal-new-tab")) throw Error();
+    if (!isRecord(parsed) || (parsed.app && !["dotnest", "minimal-new-tab"].includes(parsed.app)))
+      throw Error();
     next = decodeSettings(parsed.settings ?? parsed, true);
     if (next.bg) {
       const img = new Image();
       img.src = next.bg;
       await img.decode();
     }
+    if (!next.bg)
+      Object.assign(next, {
+        bg: state.bg,
+        media: state.media,
+        mediaName: state.mediaName,
+        useMedia: state.useMedia,
+      });
+    next.privacy = false;
     await checkPermissions(next);
   } catch {
     toast("Некорректный файл. Проверьте настройки, фон и адреса сайтов.", { duration: 4000 });
@@ -937,6 +928,7 @@ $("importInput").onchange = async (e) => {
   if (Array.isArray(parsed.recent)) changes[RECENT] = JSON.stringify(recentList(parsed.recent));
   if (typeof parsed.notes === "string") changes[NOTES] = parsed.notes;
   if (!writeLocal(changes)) return;
+  if (state.media && !next.media) mediaStore("delete", state.media);
   state = next;
   if (NOTES in changes) notesArea.value = changes[NOTES];
   render();
@@ -945,19 +937,70 @@ $("importInput").onchange = async (e) => {
 
 /* ===== Горячие клавиши: «/» поиск, «1–9» ссылки, «E» режим перемещения, «N» заметки ===== */
 document.addEventListener("keydown", (e) => {
-  if (e.repeat || gripArmed || e.ctrlKey || e.metaKey || e.altKey || e.key === "Escape") return;
-  const ae = document.activeElement;
-  if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) return;
   if (
-    !$("linkModal").classList.contains("hidden") ||
-    !$("linksEditorModal").classList.contains("hidden") ||
+    e.repeat ||
+    gripArmed ||
+    e.key === "Escape" ||
+    document.querySelector(".modal:not(.hidden),dialog[open]")
+  )
+    return;
+  if (
+    e.shiftKey &&
+    e.code === "KeyD" &&
+    !e.ctrlKey &&
+    !e.altKey &&
+    !e.metaKey &&
+    !e.target.matches("input,textarea")
+  ) {
+    e.preventDefault();
+    togglePrivacy();
+    return;
+  }
+  if (
+    (e.ctrlKey || e.metaKey) &&
+    e.code === "KeyK" &&
+    state.showSearch &&
+    !e.target.matches("textarea,input:not(#searchInput)")
+  ) {
+    e.preventDefault();
+    hidePanels();
+    searchInput.focus();
+    return;
+  }
+  if (
+    e.ctrlKey ||
+    e.metaKey ||
+    e.target.matches("input,textarea,select,[contenteditable]") ||
     $("settings").classList.contains("open")
   )
     return;
-  if (e.key === "/") {
+  if (e.altKey) {
+    if (!state.privacy && /^[1-9]$/.test(e.key)) {
+      e.preventDefault();
+      choosePage(+e.key - 1);
+    }
+    return;
+  }
+  if (e.key === "/" && state.showSearch) {
     e.preventDefault();
     searchInput.focus();
-  } else if (e.key >= "1" && e.key <= "9") {
+    return;
+  }
+  if (state.privacy) return;
+  if (e.key === "?") {
+    e.preventDefault();
+    showPanel("general", "keyList");
+    return;
+  }
+  if (e.shiftKey) {
+    if (["KeyL", "KeyB", "KeyP"].includes(e.code)) {
+      e.preventDefault();
+      if (e.code === "KeyL") openLinkModal();
+      else groupDialog(e.code === "KeyP");
+    }
+    return;
+  }
+  if (e.key >= "1" && e.key <= "9") {
     if (!state.shortcuts || reorderMode) return;
     const x = state.links[+e.key - 1];
     if (x) {
@@ -998,19 +1041,10 @@ $("deleteLink").onclick = () => {
   if (editingIndex !== null && state.links[editingIndex]) {
     const position = editingIndex;
     const [removed] = state.links.splice(position, 1);
+    const id = discard("link", removed, position);
     if (!save()) return;
     renderLinks();
-    toast("Ссылка удалена", {
-      action: "Вернуть",
-      duration: 5000,
-      onAction: () => {
-        state.links.splice(Math.min(position, state.links.length), 0, removed);
-        if (save()) {
-          renderLinks();
-          toast("Ссылка восстановлена");
-        }
-      },
-    });
+    deletionToast(id);
   }
   closeModal();
 };
@@ -1028,7 +1062,11 @@ $("linkModal").onclick = (e) => {
 
 /* Esc: подсказки → модалки → заметки → режим перемещения → настройки */
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || $("groupDialog").open) return;
+  if (document.querySelector(".floating:not([hidden])")) {
+    closeMenus();
+    return;
+  }
   if (searchSuggestions.classList.contains("open")) {
     closeSuggestions();
     return;
@@ -1057,26 +1095,32 @@ document.addEventListener("keydown", (e) => {
 });
 
 function openDialog(id, focus) {
+  closeMenus();
   toggleSettings(false);
   toggleNotes(false);
   closeSuggestions();
   $(id).classList.remove("hidden");
-  document.querySelectorAll(".page,.icon-btn").forEach((el) => (el.inert = true));
+  document.querySelectorAll(".page,.topbar").forEach((el) => (el.inert = true));
   focus.focus();
 }
 function closeDialog(id) {
   $(id).classList.add("hidden");
-  document.querySelectorAll(".page,.icon-btn").forEach((el) => (el.inert = false));
+  document.querySelectorAll(".page,.topbar").forEach((el) => (el.inert = false));
   $(id === "linksEditorModal" ? "bulkEditBtn" : state.links.length ? "addLinkBtn" : "firstLink").focus();
 }
 window.addEventListener("storage", (e) => {
-  if (e.key === NOTES || e.key === null) notesArea.value = localStorage.getItem(NOTES) || "";
+  if (e.key === NOTES || e.key === null)
+    notesArea.value = state.privacy ? "" : localStorage.getItem(NOTES) || "";
   if (e.key === RECENT || e.key === null) closeSuggestions();
   if (e.key === SETTINGS || e.key === null) {
     cancelDrag?.();
     const next = load();
+    closeMenus();
+    $("groupDialog").close();
     if (
-      JSON.stringify(next.links) !== JSON.stringify(state.links) &&
+      (next.privacy ||
+        currentBoard(next).id !== currentBoard(state).id ||
+        JSON.stringify(next.links) !== JSON.stringify(state.links)) &&
       document.querySelector(".modal:not(.hidden)")
     ) {
       closeModal();
@@ -1088,6 +1132,21 @@ window.addEventListener("storage", (e) => {
   }
 });
 async function start() {
+  initLibrary();
+  initScene();
+  for (const [key, label] of Object.entries(CLOCKS)) $("clockFace").add(new Option(label, key));
+  $("clockFace").onchange = (e) => {
+    state.clockFace = e.target.value;
+    save();
+    applyTheme();
+  };
+  for (const key of ["showSearch", "showClock", "compact"])
+    $(key + "Toggle").onchange = (e) => {
+      state[key] = e.target.checked;
+      save();
+      applyTheme();
+    };
+
   if (state.showBookmarks || state.favicons) await checkPermissions(state);
   render();
 }

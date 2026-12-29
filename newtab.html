@@ -3,30 +3,66 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Новая вкладка</title>
+    <title>Dotnest · Новая вкладка</title>
+    <link rel="icon" href="icons/dotnest.svg" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <div class="background" id="background"></div>
+    <div class="landscape" aria-hidden="true">
+      <div id="background">
+        <canvas id="sky"></canvas><canvas id="effects"></canvas><canvas id="horizon"></canvas
+        ><canvas id="ripples"></canvas> <video id="film" playsinline muted loop hidden></video
+        ><img id="photo" alt="" hidden />
+      </div>
+      <div class="shade"></div>
+    </div>
     <div class="matrix-grid" id="matrixGrid" aria-hidden="true"></div>
-    <div class="ambient ambient-a"></div>
-    <div class="ambient ambient-b"></div>
     <div class="grain"></div>
-
-    <button class="icon-btn settings-btn" id="settingsBtn" aria-label="Настройки" title="Настройки">
-      <svg viewBox="0 0 24 24">
-        <path
-          d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
-        />
-        <circle cx="12" cy="12" r="3" />
-      </svg>
-    </button>
-    <button class="icon-btn notes-btn" id="notesBtn" aria-label="Заметки" title="Заметки (N)">
-      <svg viewBox="0 0 24 24">
-        <path d="M12 20h9" />
-        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-      </svg>
-    </button>
+    <header class="topbar">
+      <button class="brand" id="brand" title="О Dotnest">
+        <img src="icons/dotnest.svg" alt="" />Dotnest
+      </button>
+      <div class="divider"></div>
+      <div class="anchor" id="pageAnchor">
+        <button class="quiet" id="pageBtn" data-icon="page" aria-expanded="false">
+          <span id="pageName">Главная</span><i data-icon="down"></i>
+        </button>
+        <div class="floating" id="pageMenu" hidden></div>
+      </div>
+      <div class="spacer"></div>
+      <button
+        class="tool"
+        id="privacyBtn"
+        title="Режим приватности (Shift+D)"
+        aria-label="Режим приватности"
+        data-icon="hide"
+      ></button>
+      <button class="tool" id="notesBtn" title="Заметки (N)" aria-label="Заметки" data-icon="notes"></button>
+      <button
+        class="tool"
+        id="appearanceBtn"
+        title="Оформление"
+        aria-label="Оформление"
+        data-icon="palette"
+      ></button>
+      <div class="anchor" id="menuAnchor">
+        <button
+          class="tool"
+          id="menuBtn"
+          title="Меню"
+          aria-label="Меню"
+          aria-expanded="false"
+          data-icon="menu"
+        ></button>
+        <div class="floating right" id="menu" hidden>
+          <button id="importMenu" data-icon="download">Импорт закладок</button
+          ><button id="recentBtn" data-icon="archive">Недавно удалённые</button
+          ><button id="privateMenu" data-icon="hide">Режим приватности</button
+          ><button id="settingsBtn" data-icon="gear">Настройки</button
+          ><button id="designMenu" data-icon="palette">Оформление</button>
+        </div>
+      </div>
+    </header>
     <aside class="notes-panel" id="notesPanel" inert>
       <div class="notes-head">
         <div>
@@ -61,7 +97,9 @@
               placeholder="Поиск в интернете"
               spellcheck="false"
             />
-            <button type="submit" class="search-enter" aria-label="Найти">Enter ↵</button>
+            <button type="submit" class="search-enter" aria-label="Найти">
+              <span data-icon="arrow"></span>
+            </button>
           </form>
           <div class="search-suggestions" id="searchSuggestions" aria-hidden="true"></div>
         </div>
@@ -69,223 +107,335 @@
 
       <section class="shortcuts">
         <div class="section-head">
-          <span>Быстрый доступ</span>
+          <div class="anchor" id="boardAnchor">
+            <button class="quiet" id="boardBtn" data-icon="grid" aria-expanded="false">
+              <span id="boardName">Быстрый доступ</span><i data-icon="down"></i>
+            </button>
+            <div class="floating" id="boardMenu" hidden></div>
+          </div>
+          <span id="bookmarkCount"></span>
           <div class="section-actions">
             <button class="add-btn" id="bulkEditBtn" hidden>Список</button
-            ><button class="add-btn" id="editLinksBtn">Редактировать</button
-            ><button class="add-btn" id="addLinkBtn">+ Добавить</button>
+            ><button class="add-btn" id="editLinksBtn">Изменить</button
+            ><button class="add-btn" id="addLinkBtn" data-icon="add">Добавить</button>
           </div>
         </div>
-        <button id="firstLink" class="first-link"><span aria-hidden="true">+</span>Добавить сайт</button>
+        <div class="empty" id="empty">
+          <button id="firstLink" data-icon="add">Добавить сайт</button>
+          <button id="firstImport" data-icon="download">Импортировать</button>
+        </div>
         <div class="links" id="links"></div>
       </section>
+      <button id="unhide" data-icon="eye" hidden>Показать мои данные</button>
       <footer>
-        <span id="bookmarkCount"></span
-        ><a
-          class="dev-pill"
-          href="https://github.com/runfalse/minimal-new-tab"
-          target="_blank"
-          rel="noopener noreferrer"
-          >RUNFALSE ↗</a
-        >
+        <div class="scene-tools">
+          <button class="quiet" id="sceneBtn" data-icon="landscape"><span id="sceneName"></span></button>
+          <button class="tool" id="playBtn" title="Приостановить фон" data-icon="pause"></button>
+          <button
+            class="tool"
+            id="shuffleBtn"
+            title="Сменить фон"
+            aria-label="Сменить фон"
+            data-icon="shuffle"
+          ></button>
+        </div>
+        <button id="keysBtn" class="quiet" data-icon="keys">Сочетания клавиш</button>
       </footer>
     </main>
-
-    <aside class="settings" id="settings" inert>
+    <aside id="settings" class="settings" inert>
       <div class="settings-head">
-        <div>
-          <div class="settings-title">Настройки</div>
-          <div class="settings-subtitle">Персонализация новой вкладки</div>
-        </div>
+        <h2 id="panelTitle"></h2>
         <button class="close-btn" aria-label="Закрыть" id="closeSettings">×</button>
       </div>
       <div class="settings-content">
-        <section class="setting-section">
-          <div class="section-label"><span>Оформление</span><small>СТИЛЬ</small></div>
-          <div class="theme-grid" id="themeGrid">
-            <button class="theme-card active" data-theme="minimal">
-              <i></i><span>Minimal</span><small>Чистый</small>
-            </button>
-            <button class="theme-card" data-theme="glass">
-              <i></i><span>Glass</span><small>Стекло</small>
-            </button>
-            <button class="theme-card" data-theme="aurora">
-              <i></i><span>Aurora</span><small>Свечение</small>
-            </button>
-            <button class="theme-card" data-theme="mono">
-              <i></i><span>Mono</span><small>Контраст</small>
-            </button>
-            <button class="theme-card" data-theme="snow">
-              <i></i><span>Snow</span><small>Светлый</small>
-            </button>
-            <button class="theme-card" data-theme="midnight">
-              <i></i><span>Midnight</span><small>Глубокий</small>
-            </button>
-            <button class="theme-card" data-theme="neon">
-              <i></i><span>Neon</span><small>Акцент</small>
-            </button>
-            <button class="theme-card" data-theme="ocean">
-              <i></i><span>Ocean</span><small>Холодный</small>
-            </button>
-            <button class="theme-card" data-theme="rose">
-              <i></i><span>Rose</span><small>Мягкий</small>
-            </button>
-            <button class="theme-card" data-theme="forest">
-              <i></i><span>Forest</span><small>Зелёный</small>
-            </button>
-          </div>
-        </section>
+        <section id="general" hidden>
+          <button class="setting-action" id="exportBtn">
+            <i data-icon="download"></i
+            ><span
+              ><strong>Скачать резервную копию</strong
+              ><small
+                >Страницы, доски, ссылки, корзина, настройки, заметки и запросы в JSON. Без обоев.</small
+              ></span
+            ><i data-icon="right"></i>
+          </button>
+          <button class="setting-action" id="exportHtml">
+            <i data-icon="upload"></i
+            ><span
+              ><strong>Экспортировать закладки в HTML</strong
+              ><small>Все доски в формате для других браузеров</small></span
+            ><i data-icon="right"></i>
+          </button>
+          <button class="setting-action" id="importBtn">
+            <i data-icon="download"></i
+            ><span
+              ><strong>Импортировать закладки</strong
+              ><small>Из браузера, HTML, текста или копии Dotnest</small></span
+            ><i data-icon="right"></i>
+          </button>
+          <button class="setting-action" id="wipeBtn">
+            <i data-icon="trash"></i
+            ><span
+              ><strong>Удалить все данные</strong
+              ><small>Очистить только Dotnest, включая фон и корзину</small></span
+            ><i data-icon="right"></i>
+          </button>
+          <div class="setting-section" id="keyList" tabindex="-1"><h3>Сочетания клавиш</h3></div>
+          <section class="setting-section">
+            <div class="section-label"><span>Поиск</span></div>
+            <p class="hint">Запросы открываются в поисковой системе, выбранной в браузере.</p>
+            <label class="switch-row"
+              ><span>Запоминать 6 последних запросов</span><input id="historyToggle" type="checkbox"
+            /></label>
+            <button class="secondary-btn" id="clearRecent">Очистить недавние запросы</button>
+          </section>
 
-        <section class="setting-section">
-          <div class="section-label"><span>Фон</span><small>BACKGROUND</small></div>
-          <div class="wallpaper-preview" id="wallpaperPreview"><span>Без изображения</span></div>
-          <div class="button-row">
-            <button class="secondary-btn" id="uploadBtn">Выбрать изображение</button>
-            <button class="secondary-btn danger" id="resetBgBtn">Сбросить</button>
-            <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/avif" hidden />
-          </div>
-          <label class="range-field"
-            ><span>Размытие <b id="blurValue">8px</b></span
-            ><input id="blurRange" type="range" min="0" max="30"
-          /></label>
-          <label class="range-field"
-            ><span>Затемнение <b id="dimValue">30%</b></span
-            ><input id="dimRange" type="range" min="0" max="75"
-          /></label>
-          <label class="switch-row"
-            ><span>Анимация фона</span><input id="animToggle" type="checkbox" checked
-          /></label>
-          <label class="switch-row"
-            ><span>Сетка-матрица</span><input id="gridToggle" type="checkbox" checked
-          /></label>
-          <label class="range-field"
-            ><span>Яркость сетки <b id="gridIntensityValue">9%</b></span
-            ><input id="gridIntensityRange" type="range" min="0" max="30"
-          /></label>
-        </section>
+          <section class="setting-section">
+            <div class="section-label"><span>Закладки</span></div>
+            <label class="switch-row"
+              ><span>Показывать закладки браузера</span><input id="bookmarksToggle" type="checkbox"
+            /></label>
+            <p class="hint">
+              После разрешения на вкладке появятся до 30 закладок в дополнение к вашим ссылкам. Расширение не
+              изменяет закладки.
+            </p>
+          </section>
 
-        <section class="setting-section">
-          <div class="section-label"><span>Стиль интерфейса</span><small>CUSTOM</small></div>
-          <label class="range-field"
-            ><span>Размер часов <b id="clockScaleValue">100%</b></span
-            ><input id="clockScaleRange" type="range" min="75" max="125"
-          /></label>
-          <label class="range-field"
-            ><span>Скругление карточек <b id="radiusValue">14px</b></span
-            ><input id="radiusRange" type="range" min="6" max="24"
-          /></label>
-          <label class="range-field"
-            ><span>Непрозрачность карточек <b id="cardOpacityValue">100%</b></span
-            ><input id="cardOpacityRange" type="range" min="20" max="100"
-          /></label>
-          <label class="range-field"
-            ><span>Размытие карточек <b id="cardBlurValue">16px</b></span
-            ><input id="cardBlurRange" type="range" min="0" max="24"
-          /></label>
-          <div class="accent-row">
-            <span>Цвет акцента</span><input id="accentPicker" type="color" value="#ffffff" /><button
-              class="secondary-btn"
-              id="resetAccentBtn"
+          <div id="about">
+            <img src="icons/dotnest.svg" width="40" height="40" alt="" />
+            <div><strong>Dotnest</strong><small>Версия 3.0.0 · RUNFALSE</small></div>
+            <a href="https://github.com/runfalse/dotnest" target="_blank" rel="noopener noreferrer"
+              >GitHub ↗</a
             >
-              Авто
-            </button>
           </div>
+          <p class="hint">Данные хранятся в вашем профиле браузера. Файл резервной копии не зашифрован.</p>
         </section>
-
-        <section class="setting-section">
-          <div class="section-label"><span>Композиция</span><small>LAYOUT</small></div>
-          <div class="setting-inline">
-            <span class="setting-inline-label">Колонки ссылок</span>
-            <div class="pill-row" id="columnsRow">
-              <button class="pill" data-columns="4">4</button><button class="pill" data-columns="5">5</button
-              ><button class="pill" data-columns="6">6</button>
+        <section id="design" hidden>
+          <section class="setting-section">
+            <div class="section-label"><span>Тема</span></div>
+            <div class="theme-grid" id="themeGrid">
+              <button class="theme-card active" data-theme="minimal">
+                <i></i><span>Minimal</span><small>Чистый</small>
+              </button>
+              <button class="theme-card" data-theme="glass">
+                <i></i><span>Glass</span><small>Стекло</small>
+              </button>
+              <button class="theme-card" data-theme="aurora">
+                <i></i><span>Aurora</span><small>Свечение</small>
+              </button>
+              <button class="theme-card" data-theme="mono">
+                <i></i><span>Mono</span><small>Контраст</small>
+              </button>
+              <button class="theme-card" data-theme="snow">
+                <i></i><span>Snow</span><small>Светлый</small>
+              </button>
+              <button class="theme-card" data-theme="midnight">
+                <i></i><span>Midnight</span><small>Глубокий</small>
+              </button>
+              <button class="theme-card" data-theme="neon">
+                <i></i><span>Neon</span><small>Акцент</small>
+              </button>
+              <button class="theme-card" data-theme="ocean">
+                <i></i><span>Ocean</span><small>Холодный</small>
+              </button>
+              <button class="theme-card" data-theme="rose">
+                <i></i><span>Rose</span><small>Мягкий</small>
+              </button>
+              <button class="theme-card" data-theme="forest">
+                <i></i><span>Forest</span><small>Зелёный</small>
+              </button>
             </div>
-          </div>
-          <label class="switch-row"
-            ><span>Показывать секунды</span><input id="secondsToggle" type="checkbox"
-          /></label>
-          <label class="switch-row"
-            ><span>24-часовой формат</span><input id="formatToggle" type="checkbox"
-          /></label>
-          <label class="switch-row"
-            ><span>Показывать дату</span><input id="dateToggle" type="checkbox" checked
-          /></label>
-          <label class="switch-row"
-            ><span>Показывать приветствие</span><input id="greetingToggle" type="checkbox" checked
-          /></label>
-          <label class="field compact-field"
-            ><span>Имя для приветствия</span
-            ><input id="userNameInput" maxlength="20" placeholder="Например, Алекс"
-          /></label>
-          <label class="switch-row"
-            ><span>Открывать ссылки в новой вкладке</span><input id="newTabToggle" type="checkbox"
-          /></label>
-          <label class="switch-row"
-            ><span>Показывать адрес под названием</span><input id="hostToggle" type="checkbox" checked
-          /></label>
-          <label class="switch-row"
-            ><span>Показывать быстрый доступ</span><input id="shortcutsToggle" type="checkbox" checked
-          /></label>
-          <label class="switch-row"
-            ><span>Использовать иконки из браузера</span><input id="faviconsToggle" type="checkbox"
-          /></label>
+          </section>
+
+          <section class="setting-section">
+            <div class="section-label"><span>Фон</span></div>
+
+            <div id="sceneOptions" class="scene-options"></div>
+            <div class="button-row">
+              <button class="secondary-btn" data-icon="upload" id="uploadBtn">Фото или видео</button>
+              <button class="secondary-btn" id="returnBgBtn" hidden>Вернуть фон</button>
+              <button class="secondary-btn" id="resetBgBtn">Сбросить</button>
+              <input
+                id="fileInput"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif,video/webm,video/mp4"
+                hidden
+              />
+            </div>
+            <p class="hint" id="mediaHint"></p>
+            <p class="hint" id="motionHint" hidden>
+              В системе включено уменьшение движения. Анимации приостановлены.
+            </p>
+            <label class="range-field"
+              ><span>Скорость <b id="speedValue"></b></span
+              ><input id="speedRange" type="range" min="25" max="200" step="5"
+            /></label>
+            <label class="range-field"
+              ><span>Частицы <b id="densityValue"></b></span
+              ><input id="densityRange" type="range" min="0" max="100"
+            /></label>
+            <label class="range-field"
+              ><span>Размытие <b id="blurValue">8px</b></span
+              ><input id="blurRange" type="range" min="0" max="30"
+            /></label>
+            <label class="range-field"
+              ><span>Затемнение <b id="dimValue">30%</b></span
+              ><input id="dimRange" type="range" min="0" max="75"
+            /></label>
+            <label class="switch-row"
+              ><span>Анимация фона</span><input id="animToggle" type="checkbox" checked
+            /></label>
+            <label class="switch-row"
+              ><span>Фоновая сетка</span><input id="gridToggle" type="checkbox" checked
+            /></label>
+            <label class="range-field"
+              ><span>Яркость сетки <b id="gridIntensityValue">9%</b></span
+              ><input id="gridIntensityRange" type="range" min="0" max="30"
+            /></label>
+          </section>
+
+          <section class="setting-section">
+            <div class="section-label"><span>Стиль интерфейса</span></div>
+            <label class="range-field"
+              ><span>Размер часов <b id="clockScaleValue">100%</b></span
+              ><input id="clockScaleRange" type="range" min="75" max="125"
+            /></label>
+            <label class="range-field"
+              ><span>Скругление карточек <b id="radiusValue">14px</b></span
+              ><input id="radiusRange" type="range" min="6" max="24"
+            /></label>
+            <label class="range-field"
+              ><span>Непрозрачность карточек <b id="cardOpacityValue">100%</b></span
+              ><input id="cardOpacityRange" type="range" min="20" max="100"
+            /></label>
+            <label class="range-field"
+              ><span>Размытие карточек <b id="cardBlurValue">16px</b></span
+              ><input id="cardBlurRange" type="range" min="0" max="24"
+            /></label>
+            <div class="accent-row">
+              <span>Цвет акцента</span><input id="accentPicker" type="color" value="#ffffff" /><button
+                class="secondary-btn"
+                id="resetAccentBtn"
+              >
+                Авто
+              </button>
+            </div>
+          </section>
+
+          <section class="setting-section">
+            <div class="section-label"><span>Композиция</span></div>
+            <label class="switch-row">Показывать часы<input id="showClockToggle" type="checkbox" /></label>
+            <label class="switch-row">Показывать поиск<input id="showSearchToggle" type="checkbox" /></label>
+            <label class="switch-row">Компактные карточки<input id="compactToggle" type="checkbox" /></label>
+            <label class="setting-inline">Шрифт часов<select id="clockFace"></select></label>
+            <div class="setting-inline">
+              <span class="setting-inline-label">Колонки ссылок</span>
+              <div class="pill-row" id="columnsRow">
+                <button class="pill" data-columns="4">4</button
+                ><button class="pill" data-columns="5">5</button
+                ><button class="pill" data-columns="6">6</button>
+              </div>
+            </div>
+            <label class="switch-row"
+              ><span>Показывать секунды</span><input id="secondsToggle" type="checkbox"
+            /></label>
+            <label class="switch-row"
+              ><span>24-часовой формат</span><input id="formatToggle" type="checkbox"
+            /></label>
+            <label class="switch-row"
+              ><span>Показывать дату</span><input id="dateToggle" type="checkbox" checked
+            /></label>
+            <label class="switch-row"
+              ><span>Показывать приветствие</span><input id="greetingToggle" type="checkbox" checked
+            /></label>
+            <label class="field compact-field"
+              ><span>Имя для приветствия</span
+              ><input id="userNameInput" maxlength="20" placeholder="Например, Алекс"
+            /></label>
+            <label class="switch-row"
+              ><span>Открывать ссылки в новой вкладке</span><input id="newTabToggle" type="checkbox"
+            /></label>
+            <label class="switch-row"
+              ><span>Показывать адрес под названием</span><input id="hostToggle" type="checkbox" checked
+            /></label>
+            <label class="switch-row"
+              ><span>Показывать быстрый доступ</span><input id="shortcutsToggle" type="checkbox" checked
+            /></label>
+            <label class="switch-row"
+              ><span>Использовать иконки из браузера</span><input id="faviconsToggle" type="checkbox"
+            /></label>
+            <p class="hint">
+              В режиме редактирования тяните сайты за точки слева. Когда фокус на странице, «/» открывает
+              поиск, «1–9» — сайты, «E» — редактор, «N» — заметки.
+            </p>
+          </section>
+
+          <button class="secondary-btn full" id="resetBtn">Сбросить оформление</button>
+        </section>
+        <section id="imports" hidden>
+          <p class="hint">Ссылки добавятся в текущую доску. Повторяющиеся адреса пропускаются.</p>
+          <button class="setting-action" id="browserImport">
+            <i data-icon="bookmark"></i
+            ><span
+              ><strong>Из браузера</strong
+              ><small>Скопировать закладки после предоставления доступа</small></span
+            ><i data-icon="right"></i>
+          </button>
+          <button class="setting-action" id="htmlImport">
+            <i data-icon="page"></i
+            ><span
+              ><strong>Из HTML или TXT</strong
+              ><small>Выберите экспорт закладок или список ссылок</small></span
+            ><i data-icon="right"></i>
+          </button>
+          <input id="htmlFile" type="file" accept=".html,.htm,.txt,text/html,text/plain" hidden />
+          <label class="field"
+            ><span>Вставьте ссылки по одной в строке</span
+            ><textarea
+              rows="5"
+              id="importText"
+              placeholder="https://example.com&#10;Название https://example.org"
+            ></textarea>
+          </label>
+          <button class="primary-btn full" id="textImport">Добавить из текста</button>
+          <hr />
+          <button class="setting-action" id="jsonImport">
+            <i data-icon="undo"></i
+            ><span
+              ><strong>Восстановить из JSON</strong
+              ><small
+                >Заменит данные после подтверждения. Поддерживаются копии Dotnest и Minimal New Tab.</small
+              ></span
+            ><i data-icon="right"></i>
+          </button>
+          <input id="importInput" type="file" accept=".json,application/json" hidden />
+        </section>
+        <section id="recent" hidden>
           <p class="hint">
-            В режиме редактирования тяните сайты за точки слева. Когда фокус на странице, «/» открывает поиск,
-            «1–9» — сайты, «E» — редактор, «N» — заметки.
+            Удалённые объекты доступны 30 дней. Если родительская папка удалена, объект вернётся в текущую
+            страницу или доску.
           </p>
-        </section>
-
-        <section class="setting-section">
-          <div class="section-label"><span>Поиск</span><small>SEARCH</small></div>
-          <p class="hint">Запросы открываются в поисковой системе, выбранной в браузере.</p>
-          <label class="switch-row"
-            ><span>Запоминать 6 последних запросов</span><input id="historyToggle" type="checkbox"
-          /></label>
-          <button class="secondary-btn" id="clearRecent">Очистить недавние запросы</button>
-        </section>
-
-        <section class="setting-section">
-          <div class="section-label"><span>Закладки</span><small>BOOKMARKS</small></div>
-          <label class="switch-row"
-            ><span>Показывать закладки браузера</span><input id="bookmarksToggle" type="checkbox"
-          /></label>
-          <p class="hint">
-            После разрешения на вкладке появятся до 30 закладок в дополнение к вашим ссылкам. Расширение не
-            изменяет закладки.
-          </p>
-        </section>
-
-        <section class="setting-section">
-          <div class="section-label"><span>Разработчик</span><small>CONTACT</small></div>
-          <a
-            class="developer-card"
-            href="https://github.com/runfalse/minimal-new-tab"
-            target="_blank"
-            rel="noopener noreferrer"
-            >RUNFALSE · Исходный код на GitHub ↗</a
-          >
-        </section>
-
-        <section class="setting-section">
-          <div class="section-label"><span>Данные</span><small>BACKUP</small></div>
-          <div class="button-row">
-            <button class="secondary-btn" id="exportBtn">Экспорт в файл</button>
-            <button class="secondary-btn" id="importBtn">Импорт из файла</button>
-            <input id="importInput" type="file" accept="application/json,.json" hidden />
-          </div>
-          <p class="hint">
-            Файл содержит настройки, фон, быстрые ссылки, заметки и недавние запросы в открытом виде. Храните
-            его в безопасном месте.
-          </p>
-        </section>
-
-        <section class="setting-section">
-          <div class="section-label"><span>Дополнительно</span><small>RESET</small></div>
-          <button class="secondary-btn full" id="resetBtn">Сбросить настройки</button>
+          <div id="trashList"></div>
+          <button class="secondary-btn danger full" id="emptyTrash">Очистить корзину</button>
         </section>
       </div>
+      <div class="settings-foot">
+        <button id="panelBack" class="secondary-btn" data-icon="gear">Настройки</button
+        ><button id="doneBtn" class="primary-btn">Готово</button>
+      </div>
     </aside>
-
+    <dialog id="groupDialog">
+      <form id="groupForm">
+        <div class="modal-head">
+          <span id="groupTitle"></span
+          ><button type="button" class="close-btn" aria-label="Закрыть" id="groupCancel">×</button>
+        </div>
+        <label class="field"><span>Название</span><input id="groupName" maxlength="40" required /></label>
+        <div class="modal-actions">
+          <button class="secondary-btn danger" type="button" id="groupRemove">Удалить</button
+          ><button class="primary-btn" id="groupSave">Сохранить</button>
+        </div>
+      </form>
+    </dialog>
     <div class="modal hidden" role="dialog" aria-modal="true" id="linkModal" aria-labelledby="modalTitle">
       <div class="modal-card">
         <div class="modal-head">
@@ -333,6 +483,9 @@
     </div>
 
     <script src="data.js"></script>
+    <script src="symbols.js"></script>
+    <script src="backdrop.js"></script>
+    <script src="library.js"></script>
     <script src="newtab.js"></script>
   </body>
 </html>

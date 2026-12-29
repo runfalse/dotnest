@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Сохранить в Dotnest</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <h1><img src="icons/dotnest.svg" width="30" height="30" alt="" />Dotnest</h1>
+    <p id="status" role="status"></p>
+    <form hidden id="form">
+      <label>Название<input id="name" maxlength="32" required /></label>
+      <label>Страница и доска<select id="target"></select></label>
+      <button>Сохранить ссылку</button>
+    </form>
+    <script src="data.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>
